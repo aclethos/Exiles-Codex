@@ -1,5 +1,5 @@
-// The app's name, in one place. The package name (poe2-companion) stays as it is: it decides where
-// settings and data live (%APPDATA%\poe2-companion), so changing it would lose them.
+// The app's name, in one place. Settings and data live in %APPDATA%\exiles-codex (see dataFolder in
+// main/index.ts, which moves older data folders there).
 export const APP_NAME = "Exile's Codex"
 /** For the User-Agent the web services see: honest about what we are. */
 export const APP_SLUG = 'exiles-codex'

@@ -61,7 +61,7 @@ src/shared/types.ts  types shared by every layer
 src/renderer/        React UI (views/, styles/poe.css)
 ```
 
-Every overwrite or delete first copies the old file to `%APPDATA%\poe2-companion\backups\`.
+Every overwrite or delete first copies the old file to `%APPDATA%\exiles-codex\backups\`.
 
 ## Module status
 

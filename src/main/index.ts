@@ -5,7 +5,7 @@
 // player would type it, which stays within GGG's third-party tool rules.
 import { app, BrowserWindow, globalShortcut, Menu, nativeImage, screen, Tray } from 'electron'
 import { join } from 'node:path'
-import { existsSync } from 'node:fs'
+import { existsSync, renameSync } from 'node:fs'
 import { registerIpc } from './ipc'
 import { getSettings } from './settings'
 import { closeFloating, initFloating, prepareFloating } from './floating'
@@ -179,12 +179,29 @@ function createTray(): void {
 }
 
 // Dev only: run against a throwaway data folder (self-tests must never touch real holdings).
-// Settings and data stay where they've always been (%APPDATA%\poe2-companion) after the rename;
-// a fresh install keeps them in %APPDATA%\Exiles Codex.
+// Settings and data live in %APPDATA%\exiles-codex. Folders from earlier versions are moved there
+// on first start: the pre-rename name (the one place that name must stay) and 0.1.0/0.1.1's.
+// If the move fails (the folder is in use), the old folder is used as it is, so nothing is lost.
+// POE_COMPANION_APPDATA: self-test of that move in a scratch folder.
+if (process.env['POE_COMPANION_APPDATA']) app.setPath('appData', process.env['POE_COMPANION_APPDATA'])
 if (process.env['POE_COMPANION_USERDATA']) app.setPath('userData', process.env['POE_COMPANION_USERDATA'])
-else {
-  const old = join(app.getPath('appData'), 'poe2-companion')
-  app.setPath('userData', existsSync(old) ? old : join(app.getPath('appData'), 'Exiles Codex'))
+else app.setPath('userData', dataFolder())
+
+function dataFolder(): string {
+  const appData = app.getPath('appData')
+  const target = join(appData, 'exiles-codex')
+  if (existsSync(target)) return target
+  for (const name of ['poe2-companion', 'Exiles Codex']) {
+    const old = join(appData, name)
+    if (!existsSync(old)) continue
+    try {
+      renameSync(old, target)
+      return target
+    } catch {
+      return old
+    }
+  }
+  return target
 }
 
 // Dev self-test of build import: POE_COMPANION_IMPORTTEST=<url> (use with POE_COMPANION_USERDATA
