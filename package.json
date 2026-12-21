@@ -2,7 +2,7 @@
   "name": "poe2-companion",
   "version": "0.1.0",
   "private": true,
-  "description": "Exile's Codex: an all-in-one overlay for Path of Exile 2 (builds, filters, economy, wealth and exchange tracking).",
+  "description": "Exile's Codex: an all-in-one overlay for Path of Exile 2 with full Xbox controller support (builds, DPS sim, filters, economy, wealth and exchange tracking).",
   "author": "Exile's Codex",
   "license": "MIT",
   "main": "out/main/index.js",
