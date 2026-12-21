@@ -45,8 +45,8 @@ Toggle the overlay with **Ctrl+Shift+Space** (you can change this in Settings). 
 ```
 src/main/            Electron main process (Node)
   index.ts           overlay window, hotkey, tray
-  ipc.ts             IPC handlers, clipboard watcher, file watchers
-  settings.ts        settings; POESESSID encrypted with Windows DPAPI (safeStorage)
+  ipc.ts             IPC handlers, price-check copy watcher, file watchers
+  settings.ts        settings (no login details are stored)
   services/
     builds.ts        .build read/write/watch (BuildPlanner folder, minified JSON)
     buildImport.ts   URL / pasted-JSON / Downloads import
@@ -78,7 +78,7 @@ Every overwrite or delete first copies the old file to `%APPDATA%\exiles-codex\b
 | poe.ninja prices: 23 categories (exchange items plus uniques and tablets), league list, 7-day change, volume | Working, verified against live data |
 | Wealth: stacks recorded with Ctrl+C, valuation, history, per-hour rate | Working (tested with sample copied stacks, 2026-12-20) |
 | Play tab: character, level and zone from the game log (`logs/Client.txt`, found in Steam libraries or set by hand) | Working |
-| Price check: copy an item in game (Ctrl+C) and a popup shows the poe.ninja price, a trade search with matched mods, waystone mod warnings, and the filter rule that shows it | Working. The app watches the clipboard and never sends keys to the game |
+| Price check: copy an item in game (Ctrl+C) and a popup shows the poe.ninja price, a trade search with matched mods, waystone mod warnings, and the filter rule that shows it | Working. The app reads the clipboard once per Ctrl+C made in the game (as GGG's overlay rules ask), never copies made in other windows; the only key it ever sends is the controller's single Ctrl+C |
 | Quick filter rules from the price popup (hide, highlight, show, remove) | Working. Added as plain text at the top of the filter in use; removing one restores the file exactly |
 | Build guide window pinned over the game (skills, supports, gear for your level) | Working |
 | Stash price overlay (labels on the stash grid, click-through when locked) | No data source: item positions came from the retired browser extension |

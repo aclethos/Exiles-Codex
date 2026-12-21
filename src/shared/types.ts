@@ -284,7 +284,6 @@ export interface Settings {
   importDownloads: boolean // copy .build files that land in Downloads into BuildPlanner
   league: string
   accountName: string
-  hasSession: boolean
   gameDocsDir: string
   logPath: string // game's logs\Client.txt; empty = find it automatically
   priceCheck: boolean // show the price popup when an item is copied with Ctrl+C in game
@@ -308,7 +307,7 @@ export interface Settings {
 
 export type SoundSlot = 'soundOpen' | 'soundClose' | 'soundTab' | 'soundClick' | 'soundSettings'
 
-export type SettingsPatch = Partial<Omit<Settings, 'hasSession'>>
+export type SettingsPatch = Partial<Settings>
 
 // ---- Game cursor (from the game's config) ----
 export interface GameCursor {
@@ -615,8 +614,6 @@ export interface PoeApi {
   settings: {
     get(): Promise<Result<Settings>>
     update(patch: SettingsPatch): Promise<Result<Settings>>
-    setSession(poesessid: string): Promise<Result<Settings>>
-    clearSession(): Promise<Result<Settings>>
   }
   builds: {
     dir(): Promise<Result<string>>

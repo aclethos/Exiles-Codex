@@ -3,10 +3,12 @@
 // this presses Ctrl+C once for them, the same single keystroke they would make on the keyboard;
 // the clipboard watcher (ipc.ts) then prices the item. It never sends anything else, never
 // repeats, and does nothing while any other window is in front.
-import { clipboard } from 'electron'
+// GGG's overlay rules allow reading the clipboard once per manual key press, so the watcher only
+// polls Windows' clipboard change counter (clipboardSeq, which reads no contents) and reads the text
+// once when it changed while the game was in front, i.e. once per Ctrl+C.
 
 type Fn = (...a: unknown[]) => unknown
-let u: { fg: Fn; title: Fn; key: Fn } | null = null
+let u: { fg: Fn; title: Fn; key: Fn; seq: Fn } | null = null
 
 function load(): typeof u {
   if (u || process.platform !== 'win32') return u
@@ -17,7 +19,8 @@ function load(): typeof u {
     u = {
       fg: lib.func('void* __stdcall GetForegroundWindow()'),
       title: lib.func('int __stdcall GetWindowTextW(void* hwnd, _Out_ uint16_t* text, int max)'),
-      key: lib.func('void __stdcall keybd_event(uint8_t vk, uint8_t scan, uint32_t flags, uintptr_t extra)')
+      key: lib.func('void __stdcall keybd_event(uint8_t vk, uint8_t scan, uint32_t flags, uintptr_t extra)'),
+      seq: lib.func('uint32_t __stdcall GetClipboardSequenceNumber()')
     }
   } catch (e) {
     console.warn('controller copy unavailable', e)
@@ -34,6 +37,12 @@ export function gameInFront(): boolean {
   const buf = new Uint16Array(256)
   const n = a.title(h, buf, 256) as number
   return /^Path of Exile/i.test(String.fromCharCode(...buf.subarray(0, n)))
+}
+
+/** Windows' clipboard change counter: changes on every copy, without reading the clipboard. -1 if unavailable. */
+export function clipboardSeq(): number {
+  const a = load()
+  return a ? (a.seq() as number) : -1
 }
 
 /** When the controller last asked for a copy: the popup that follows should take the controller. */
@@ -57,18 +66,11 @@ export async function copyHoveredItem(): Promise<boolean> {
   }
   const a = load()
   if (!a || !gameInFront()) return false
-  // Empty the clipboard first so copying the same item twice still shows the popup; if the game
-  // copies nothing (no item selected), put back what was there.
-  // (readText is typed as async in this Electron; await covers both)
-  const before = await Promise.resolve(clipboard.readText())
+  // Copying the same item twice still changes the clipboard counter, so nothing is read or cleared here.
   askedAt = Date.now()
-  clipboard.clear()
   a.key(VK_CONTROL, 0x1d, 0, 0)
   a.key(VK_C, 0x2e, 0, 0)
   a.key(VK_C, 0x2e, KEYUP, 0)
   a.key(VK_CONTROL, 0x1d, KEYUP, 0)
-  setTimeout(async () => {
-    if (!(await Promise.resolve(clipboard.readText())) && before) clipboard.writeText(before)
-  }, 700)
   return true
 }

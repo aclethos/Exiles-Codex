@@ -21,8 +21,7 @@ export default function SettingsView() {
   useEffect(() => {
     if (s.data && !loaded.current) {
       loaded.current = true
-      const { hasSession: _h, ...rest } = s.data
-      setForm(rest)
+      setForm(s.data)
     }
   }, [s.data])
 
@@ -59,23 +58,6 @@ export default function SettingsView() {
 
       <UpdatePanel />
 
-      {saved.hasSession && (
-        <Notice>
-          A POESESSID is still stored, but nothing uses it now, and the extension doesn't need it either.{' '}
-          <button
-            className="btn tiny"
-            onClick={async () => {
-              const r = await window.poe.settings.clearSession()
-              if (r.ok) {
-                s.setData(r.data)
-                setMsg({ kind: 'info', text: 'Stored session removed.' })
-              }
-            }}
-          >
-            Remove it
-          </button>
-        </Notice>
-      )}
 
       <Section
         title="General"
@@ -134,6 +116,9 @@ export default function SettingsView() {
 
       <SoundsSection saved={saved} save={saveNow} />
 
+      <p className="muted small about-note">
+        {APP_NAME} isn't affiliated with or endorsed by Grinding Gear Games in any way. Path of Exile art and sounds are © Grinding Gear Games.
+      </p>
     </>
   )
 }

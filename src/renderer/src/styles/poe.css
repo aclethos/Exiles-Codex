@@ -1598,3 +1598,5 @@ html.game-cursor.cur-pressed :active { cursor: var(--cur-down) !important; }
 
 /* Wealth → Record Stacks: no price popups while recording */
 .wealth-quiet { margin: 12px 0 2px; color: #d6d0bf; }
+
+.about-note { margin: 18px 2px 6px; text-align: center; }

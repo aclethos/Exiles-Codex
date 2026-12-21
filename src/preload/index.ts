@@ -29,9 +29,7 @@ const api: PoeApi = {
   hide: call('overlay:hide') as PoeApi['hide'],
   settings: {
     get: call('settings:get'),
-    update: call('settings:update'),
-    setSession: call('settings:setSession'),
-    clearSession: call('settings:clearSession')
+    update: call('settings:update')
   } as PoeApi['settings'],
   builds: {
     dir: call('builds:dir'),

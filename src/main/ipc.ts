@@ -10,6 +10,7 @@ import { campaignHudOpen, dismissWhisper, openGuide, openStash, showPricePopup, 
 import { giveBackFocus } from './gameFocus'
 import type { FilterQuickAction, StashOverlayPrefs } from '../shared/types'
 import * as settings from './settings'
+import { clipboardSeq, gameInFront } from './padCopy'
 import * as builds from './services/builds'
 import * as importer from './services/buildImport'
 import * as filters from './services/filters'
@@ -93,8 +94,6 @@ export function registerIpc(opts: IpcOptions): () => void {
     emit('settings:changed')
     return s
   })
-  handle('settings:setSession', (v: string) => settings.setSession(v))
-  handle('settings:clearSession', () => settings.clearSession())
 
   handle('builds:dir', () => builds.buildsDir())
   handle('builds:list', () => builds.listBuilds())
@@ -236,19 +235,23 @@ export function registerIpc(opts: IpcOptions): () => void {
     return r
   })
 
-  // ---- Price check: the game copies the hovered item's text on Ctrl+C; watch the clipboard ----
+  // ---- Price check: the game copies the hovered item's text on Ctrl+C ----
+  // Only Windows' clipboard change counter is polled (it reads no contents). The text is read once,
+  // when the counter changed while the game was in front: one read per Ctrl+C, as GGG's overlay
+  // rules require. Copies made in other windows are never read.
   // (readText is typed as async in this Electron; await covers both.)
-  let lastClip: string | null = null
+  let lastSeq = clipboardSeq()
   let reading = false
   const clipTimer = setInterval(async () => {
     if (reading) return
+    const seq = clipboardSeq()
+    if (seq === lastSeq || seq < 0) return
+    lastSeq = seq
+    const s = settings.getSettings()
+    if ((!s.priceCheck && !s.wealthCapture) || !gameInFront()) return
     reading = true
     const t = await Promise.resolve(clipboard.readText()).finally(() => (reading = false))
-    if (lastClip === null) return void (lastClip = t) // what was there before the app started
-    if (t === lastClip) return
-    lastClip = t
-    const s = settings.getSettings()
-    if ((!s.priceCheck && !s.wealthCapture) || !price.ITEM_TEXT.test(t)) return
+    if (!price.ITEM_TEXT.test(t)) return
     await copied(t).catch(() => null)
   }, 250)
   /** Item text copied in game: price it, record the stack when Record stacks is on, show the popup. */
