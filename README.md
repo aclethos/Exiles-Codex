@@ -1,5 +1,7 @@
 # Exile's Codex
 
+An all-in-one overlay for Path of Exile 2: build planner, item filter editor, poe.ninja prices, and wealth tracking. It's styled to match the in-game panels.
+
 ## Install
 
 Download **ExilesCodex-Setup-x.y.z.exe** from [Releases](https://github.com/aclethos/Exiles-Codex/releases/latest) and run it. The installer isn't code-signed, so Windows SmartScreen may warn about an unknown publisher: choose *More info → Run anyway*.
@@ -19,7 +21,6 @@ Installed copies see the new release under Settings → Updates.
 
 MIT, see [LICENSE](LICENSE). Path of Exile 2 art and sounds are © Grinding Gear Games; this is a fan-made tool, not affiliated with or endorsed by GGG. Path of Building (vendor/pob-poe2) is MIT-licensed by its authors.
 
-An all-in-one overlay for Path of Exile 2: build planner, item filter editor, poe.ninja prices, and wealth tracking. It's styled to match the in-game panels.
 
 ## Why an overlay and not an addon
 
