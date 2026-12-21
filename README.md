@@ -1,5 +1,24 @@
 # Exile's Codex
 
+## Install
+
+Download **ExilesCodex-Setup-x.y.z.exe** from [Releases](https://github.com/aclethos/Exiles-Codex/releases/latest) and run it. The installer isn't code-signed, so Windows SmartScreen may warn about an unknown publisher: choose *More info → Run anyway*.
+
+After that the app updates itself: **Settings → Updates → Check for updates → Update** downloads the new version, installs it and restarts.
+
+## Publishing a new version
+
+1. Raise `version` in package.json (for example 0.1.0 → 0.2.0).
+2. `npm run dist` builds `dist/ExilesCodex-Setup-<version>.exe`, its `.blockmap` and `latest.yml`.
+3. Commit, push, then attach all three files to a new release tagged `v<version>`:
+   `gh release create v<version> dist/ExilesCodex-Setup-<version>.exe dist/ExilesCodex-Setup-<version>.exe.blockmap dist/latest.yml`
+
+Installed copies see the new release under Settings → Updates.
+
+## License
+
+MIT, see [LICENSE](LICENSE). Path of Exile 2 art and sounds are © Grinding Gear Games; this is a fan-made tool, not affiliated with or endorsed by GGG. Path of Building (vendor/pob-poe2) is MIT-licensed by its authors.
+
 An all-in-one overlay for Path of Exile 2: build planner, item filter editor, poe.ninja prices, and wealth tracking. It's styled to match the in-game panels.
 
 ## Why an overlay and not an addon
