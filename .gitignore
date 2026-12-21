@@ -1,0 +1,9 @@
+node_modules/
+out/
+dist/
+*.log
+# private key for the old browser extension: never commit
+extension.pem
+extension.crx
+archive/
+build/*.ico

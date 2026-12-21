@@ -1,0 +1,448 @@
+-- PoE2 Companion: runs Path of Building's own calculation code with no window.
+-- Path of Building (PoE2) is Path of Building Community's MIT-licensed code (vendor/pob-poe2,
+-- licence in vendor/pob-poe2/LICENSE.md). This file stands in for the parts of its graphics
+-- runtime (SimpleGraphic) that the calculations touch, in the manner of PoB's own HeadlessWrapper.
+-- The working directory is vendor/pob-poe2; USER_PATH is a folder the companion owns.
+
+local startTime = os.clock()
+arg = {}
+local noop = function() end
+
+-- No network from this copy: the web parts of PoB (updates, build sites, trade) get an inert curl.
+local deadCurl = setmetatable({}, { __index = function() return function() return nil end end })
+package.preload['lcurl.safe'] = function() return deadCurl end
+package.preload['lcurl'] = function() return deadCurl end
+
+-- ---------------------------------------------------------------- graphics runtime stand-ins
+local imageHandleClass = {}
+imageHandleClass.__index = imageHandleClass
+function NewImageHandle() return setmetatable({}, imageHandleClass) end
+function imageHandleClass:Load() self.valid = true end
+function imageHandleClass:Unload() self.valid = false end
+function imageHandleClass:IsValid() return self.valid end
+function imageHandleClass:SetLoadingPriority() end
+function imageHandleClass:ImageSize() return 1, 1 end
+
+function RenderInit() end
+function GetScreenSize() return 1920, 1080 end
+function GetVirtualScreenSize() return 1920, 1080 end
+function GetScreenScale() return 1 end
+function GetDPIScaleOverridePercent() return 0 end
+function SetDPIScaleOverridePercent() end
+function SetClearColor() end
+function SetDrawLayer() end
+function SetViewport() end
+function SetDrawColor() end
+function DrawImage() end
+function DrawImageQuad() end
+function DrawString() end
+function DrawStringWidth() return 1 end
+function DrawStringCursorIndex() return 0 end
+function StripEscapes(text) return (text:gsub("%^%d", ""):gsub("%^x%x%x%x%x%x%x", "")) end
+function GetAsyncCount() return 0 end
+function SetWindowTitle() end
+function GetCursorPos() return 0, 0 end
+function SetCursorPos() end
+function ShowCursor() end
+function IsKeyDown() return false end
+function Copy() end
+function Paste() return "" end
+function TakeScreenshot() end
+function SetProfiling() end
+function Restart() end
+function Exit() end
+function OpenURL() end
+function GetCloudProvider() return nil end
+function ConPrintf(fmt, ...) end
+function ConPrintTable() end
+function ConExecute() end
+function ConClear() end
+function SpawnProcess() end
+function GetTime() return math.floor((os.clock() - startTime) * 1000) end
+function GetScriptPath() return "" end
+function GetRuntimePath() return "" end
+function GetUserPath() return USER_PATH or "" end
+function GetWorkDir() return "" end
+function SetWorkDir() end
+function MakeDir() return true end
+function RemoveDir() return true end
+function NewFileSearch() return nil end
+function LaunchSubScript() return nil end
+function AbortSubScript() end
+function IsSubScriptRunning() return false end
+-- Build codes are inflated and deflated by the companion itself (Node's zlib), never here.
+function Deflate() return nil end
+function Inflate() return nil end
+
+function LoadModule(fileName, ...)
+  if not fileName:match("%.lua$") then fileName = fileName .. ".lua" end
+  local func, err = loadfile(fileName)
+  if not func then error("LoadModule() error loading '" .. fileName .. "': " .. tostring(err)) end
+  return func(...)
+end
+function PLoadModule(fileName, ...)
+  if not fileName:match("%.lua$") then fileName = fileName .. ".lua" end
+  local func, err = loadfile(fileName)
+  if not func then return "PLoadModule() error loading '" .. fileName .. "': " .. tostring(err) end
+  local ret = { pcall(func, ...) }
+  if ret[1] then table.remove(ret, 1); return nil, unpack(ret) end
+  return ret[2]
+end
+function PCall(func, ...)
+  local ret = { pcall(func, ...) }
+  if ret[1] then table.remove(ret, 1); return nil, unpack(ret) end
+  return ret[2]
+end
+
+local callbackTable, mainObject = {}, nil
+function SetCallback(name, func) callbackTable[name] = func end
+function GetCallback(name) return callbackTable[name] end
+function SetMainObject(obj) mainObject = obj end
+local function runCallback(name, ...)
+  if callbackTable[name] then return callbackTable[name](...)
+  elseif mainObject and mainObject[name] then return mainObject[name](mainObject, ...) end
+end
+
+dofile("Launch.lua")
+-- no update checks, no telemetry: this copy never changes itself
+mainObject.continuousIntegrationMode = true
+mainObject.CheckForUpdate = noop
+runCallback("OnInit")
+runCallback("OnFrame")
+local main = mainObject.main
+companion_launch = mainObject -- for inspecting the engine from a test harness
+if mainObject.promptMsg then error("Path of Building failed to start: " .. tostring(mainObject.promptMsg)) end
+
+local json = require("dkjson")
+local build = main.modes["BUILD"]
+
+local function frame() runCallback("OnFrame") end
+
+local function loadXml(xml, name)
+  main:SetMode("BUILD", false, name or "Companion", xml)
+  frame()
+  build = main.modes["BUILD"]
+end
+
+-- The companion's requests: one JSON string in, one JSON string out.
+local handlers = {}
+
+function handlers.version()
+  return { version = mainObject.versionNumber, tree = latestTreeVersion }
+end
+
+function handlers.loadXml(req)
+  loadXml(req.xml, req.name)
+  local res = handlers.scan(tonumber(req.mainSkill) or tonumber(build.mainSocketGroup))
+  res.warnings = {}
+  return res
+end
+
+function handlers.classes()
+  local out = {}
+  for _, class in pairs(build.spec.tree.classes) do out[#out + 1] = class.name end
+  table.sort(out)
+  return out
+end
+
+local OUTPUT_KEYS = {
+  "TotalDPS", "CombinedDPS", "FullDPS", "AverageHit", "AverageDamage", "Speed", "HitChance", "CritChance", "CritMultiplier",
+  "TotalDot", "BleedDPS", "IgniteDPS", "PoisonDPS", "TotalDotDPS", "WithBleedDPS", "WithIgniteDPS", "WithPoisonDPS",
+  "Life", "Mana", "EnergyShield", "Spirit", "Ward", "Armour", "Evasion",
+  "FireResist", "ColdResist", "LightningResist", "ChaosResist",
+  "TotalEHP", "PhysicalMaximumHitTaken", "FireMaximumHitTaken", "ColdMaximumHitTaken", "LightningMaximumHitTaken", "ChaosMaximumHitTaken",
+  "Str", "Dex", "Int", "BlockChance", "SpellBlockChance", "MovementSpeedMod",
+}
+
+-- Spirit each skill reserves (after supports, passives and gear), and the Spirit the character has.
+local function spiritInfo(out)
+  local list, sum = {}, 0
+  local env = build.calcsTab and build.calcsTab.mainEnv
+  for _, s in ipairs(env and env.player and env.player.activeSkillList or {}) do
+    local c = s.skillData and tonumber(s.skillData.SpiritReservedBase)
+    if c and c > 0 then
+      list[#list + 1] = { name = s.activeEffect and s.activeEffect.grantedEffect and s.activeEffect.grantedEffect.name or "Skill", cost = c }
+      sum = sum + c
+    end
+  end
+  table.sort(list, function(a, b) return a.cost > b.cost end)
+  return { total = tonumber(out.Spirit), required = sum, list = list }
+end
+
+function handlers.stats()
+  local out = build.calcsTab and build.calcsTab.mainOutput or {}
+  local stats = {}
+  for _, k in ipairs(OUTPUT_KEYS) do
+    if type(out[k]) == "number" then stats[k] = out[k] end
+  end
+  local skills = {}
+  local main = build.mainSocketGroup
+  for i, group in ipairs(build.skillsTab and build.skillsTab.socketGroupList or {}) do
+    local label = group.displayLabel or group.label or ("Skill " .. i)
+    skills[#skills + 1] = { index = i, label = label, enabled = group.enabled ~= false, active = not label:find("^<No active") }
+  end
+  return {
+    name = build.buildName,
+    level = build.characterLevel,
+    className = build.spec and build.spec.curClassName,
+    ascendancy = build.spec and build.spec.curAscendClassName,
+    mainSkill = main,
+    problem = build.calcsTab.mainEnv and build.calcsTab.mainEnv.player.mainSkill and build.calcsTab.mainEnv.player.mainSkill.disableReason or nil,
+    skills = skills,
+    stats = stats,
+    spirit = spiritInfo(out),
+  }
+end
+
+-- A build from the companion: a .build file's tree and skills, plus the simulator's gear.
+-- req = { name, level, className, ascendancy, passives = {{id, weapon_set}}, skills = {{id, level, quality,
+--         supports = {{id, level, quality}}}}, items = {{slot, text}}, mainSkill }
+function handlers.simulate(req)
+  main:SetMode("BUILD", false, req.name or "Companion")
+  frame()
+  build = main.modes["BUILD"]
+  local warnings = {}
+  local function warn(t) warnings[#warnings + 1] = t end
+
+  -- level
+  if req.level then
+    build.characterLevel = math.max(1, math.min(100, tonumber(req.level) or 1))
+    build.characterLevelAutoMode = false
+    if build.controls.characterLevel then build.controls.characterLevel:SetText(tostring(build.characterLevel)) end
+  end
+
+  -- passive tree: .build ids are PoB's node stringIds
+  local spec = build.spec
+  local byString = {}
+  for id, node in pairs(spec.nodes) do
+    if node.stringId then byString[node.stringId] = id end
+  end
+  local hashes, weaponSets, missing = {}, {}, 0
+  for _, p in ipairs(req.passives or {}) do
+    local id = byString[p.id]
+    if id then
+      hashes[#hashes + 1] = id
+      if p.weapon_set and p.weapon_set > 0 then weaponSets[id] = p.weapon_set end
+    else missing = missing + 1 end
+  end
+  if missing > 0 then warn(missing .. " passive(s) are not in Path of Building's tree") end
+  local who = req.ascendancy ~= "" and req.ascendancy or req.className
+  local ok, err = pcall(function()
+    spec:ImportFromNodeList(who, nil, nil, 0, hashes, weaponSets, {}, {}, latestTreeVersion)
+  end)
+  if not ok then warn("Passive tree: " .. tostring(err)) end
+  build.treeTab:SetActiveSpec(build.treeTab.activeSpec)
+
+  -- skills: .build gem ids are PoB's gem ids
+  local skillsTab = build.skillsTab
+  -- PoB keys some gems by its own id; the game's id is their gameId
+  local byGameId = {}
+  for key, d in pairs(data.gems) do byGameId[d.gameId or key] = byGameId[d.gameId or key] or key end
+  local function gem(g, defLevel)
+    -- the game itself spells some ids ".../Gem/..." and others ".../Gems/..."; unique gems drop "Unique"
+    local raw = tostring(g.id or "")
+    local key
+    for _, gid in ipairs({ raw, (raw:gsub("/Items/Gem/", "/Items/Gems/")), (raw:gsub("/Items/Gems/", "/Items/Gem/")), (raw:gsub("/UniqueSkillGem", "/SkillGem")) }) do
+      key = key or byGameId[gid] or (data.gems[gid] and gid)
+    end
+    local d = key and data.gems[key]
+    if not d then warn("Unknown gem " .. tostring(g.id)); return nil end
+    return { nameSpec = d.name, gemId = key, level = tonumber(g.level) or defLevel, quality = tonumber(g.quality) or 0,
+      enabled = g.enabled ~= false, count = 1, enableGlobal1 = true, enableGlobal2 = true }
+  end
+  for _, sk in ipairs(req.skills or {}) do
+    local group = { label = "", enabled = true, gemList = {}, set1 = true, set2 = true }
+    local first = gem(sk, 20)
+    if first then
+      group.gemList[1] = first
+      for _, sup in ipairs(sk.supports or {}) do
+        local g = gem(sup, 1)
+        if g then group.gemList[#group.gemList + 1] = g end
+      end
+      skillsTab:ProcessSocketGroup(group)
+      table.insert(skillsTab.socketGroupList, group)
+    end
+  end
+
+  -- gear: item text as the game copies it (Ctrl+C), in PoB's slot names
+  local itemsTab = build.itemsTab
+  for _, it in ipairs(req.items or {}) do
+    local slot = itemsTab.slots[it.slot]
+    if not slot then warn("Unknown slot " .. tostring(it.slot))
+    else
+      local okItem, item = pcall(function() return new("Item"):Item(it.text) end)
+      if okItem and item and item.base then
+        item:NormaliseQuality()
+        itemsTab:AddItem(item, true)
+        slot:SetSelItemId(item.id)
+      else
+        warn(it.slot .. ": Path of Building could not read this item")
+      end
+    end
+  end
+  itemsTab:PopulateSlots()
+
+  local res
+  if req.spiritOnly then
+    build.buildFlag = true
+    frame()
+    res = handlers.stats()
+  else
+    res = handlers.scan(tonumber(req.mainSkill))
+  end
+  res.warnings = warnings
+  return res
+end
+
+-- Work out every skill's damage, then settle on the asked-for main skill (or the strongest).
+function handlers.scan(want)
+  -- skills granted by items and the ascendancy join the list on the first calculation
+  build.buildFlag = true
+  frame()
+  local groups = build.skillsTab.socketGroupList
+  local per, why, best, bestDps = {}, {}, 1, -1
+  for i = 1, #groups do
+    build.mainSocketGroup = i
+    build.buildFlag = true
+    frame()
+    local o = build.calcsTab.mainOutput or {}
+    local dps = tonumber(o.CombinedDPS) or tonumber(o.TotalDPS) or 0
+    per[i] = dps
+    local ms = build.calcsTab.mainEnv and build.calcsTab.mainEnv.player.mainSkill
+    why[i] = ms and ms.disableReason or nil
+    if dps > bestDps then best, bestDps = i, dps end
+  end
+  build.mainSocketGroup = (want and want >= 1 and want <= #groups) and want or best
+  build.buildFlag = true
+  frame()
+  local res = handlers.stats()
+  for i, sk in ipairs(res.skills) do sk.dps = per[i]; sk.problem = why[i] end
+  return res
+end
+
+-- Change the main skill of the loaded build and recalculate.
+function handlers.mainSkill(req)
+  build.mainSocketGroup = tonumber(req.index) or 1
+  build.buildFlag = true
+  frame()
+  return handlers.stats()
+end
+
+-- Unique items by name (PoB's unique list), for filling a slot.
+function handlers.uniques(req)
+  local out = {}
+  local q = (req.query or ""):lower()
+  for kind, list in pairs(data.uniques) do
+    if kind ~= "race" and type(list) == "table" then
+      for _, raw in ipairs(list) do
+        local name, base = raw:match("^%s*([^\r\n]+)[\r\n]+%s*([^\r\n]+)")
+        if name and (q == "" or name:lower():find(q, 1, true)) then
+          -- as PoB's own unique list does, then back to item text PoB reads again later
+          local okItem, item = pcall(function() return new("Item"):Item(raw, "UNIQUE", true) end)
+          if okItem and item and item.base then
+            out[#out + 1] = { name = name, base = base, type = kind, text = item:BuildRaw() }
+          end
+        end
+      end
+    end
+  end
+  table.sort(out, function(a, b) return a.name < b.name end)
+  return out
+end
+
+-- ---------------------------------------------------------------- item creator
+local SLOT_TYPES = {
+  ["Helmet"] = { Helmet = true }, ["Body Armour"] = { ["Body Armour"] = true }, ["Gloves"] = { Gloves = true },
+  ["Boots"] = { Boots = true }, ["Amulet"] = { Amulet = true }, ["Ring 1"] = { Ring = true }, ["Ring 2"] = { Ring = true },
+  ["Belt"] = { Belt = true }, ["Flask 1"] = { Flask = true }, ["Flask 2"] = { Flask = true },
+  ["Charm 1"] = { Charm = true }, ["Charm 2"] = { Charm = true }, ["Charm 3"] = { Charm = true },
+}
+local OFFHAND = { Shield = true, Focus = true, Quiver = true, Buckler = true }
+local function fitsSlot(base, slot)
+  if base.hidden then return false end
+  if slot:match("^Weapon 1") then return base.weapon ~= nil end
+  if slot:match("^Weapon 2") then return OFFHAND[base.type] or (base.weapon ~= nil and base.type:match("^One Hand") ~= nil) or base.type == "Claw" or base.type == "Dagger" or base.type == "Wand" or base.type == "Sceptre" end
+  local t = SLOT_TYPES[slot]
+  return t and t[base.type] or false
+end
+
+-- Armour and shields: which attributes the base is for, from its tags (str_dex_armour…).
+local ATTR_TAGS = {
+  { "str_dex_int", "Str/Dex/Int" }, { "str_dex", "Str/Dex" }, { "str_int", "Str/Int" }, { "dex_int", "Dex/Int" },
+  { "str", "Str" }, { "dex", "Dex" }, { "int", "Int" },
+}
+local function baseAttr(base)
+  local t = base.tags or {}
+  for _, a in ipairs(ATTR_TAGS) do
+    if t[a[1] .. "_armour"] or t[a[1] .. "_shield"] then return a[2] end
+  end
+  return nil
+end
+
+-- Bases that fit a slot: name, type, level, implicit.
+function handlers.bases(req)
+  local out, seen = {}, {}
+  for key, base in pairs(data.itemBases) do
+    local name = base.name or key
+    if not seen[name] and fitsSlot(base, req.slot or "") and not (base.tags and base.tags.not_for_sale) then
+      seen[name] = true
+      out[#out + 1] = { name = name, type = base.type, attr = baseAttr(base), subType = base.subType, level = base.req and base.req.level or 1, implicit = base.implicit }
+    end
+  end
+  table.sort(out, function(a, b) if a.type ~= b.type then return a.type < b.type end if a.level ~= b.level then return a.level < b.level end return a.name < b.name end)
+  return out
+end
+
+-- Prefixes and suffixes that can roll on a base, each with its tiers (best first).
+function handlers.mods(req)
+  local okItem, item = pcall(function() return new("Item"):Item("Rarity: Rare\nCompanion\n" .. tostring(req.base)) end)
+  if not okItem or not item or not item.base then error("Unknown base " .. tostring(req.base)) end
+  local ilvl = tonumber(req.ilvl) or 82
+  local groups, order = {}, {}
+  for id, mod in pairs(data.itemMods.Item) do
+    if (mod.type == "Prefix" or mod.type == "Suffix") and (mod.level or 1) <= ilvl and item:GetModSpawnWeight(mod) > 0 then
+      local key = mod.type .. ":" .. (mod.group or id)
+      local g = groups[key]
+      if not g then
+        g = { key = key, type = mod.type, group = mod.group or id, order = mod.statOrder and mod.statOrder[1] or 0, tiers = {} }
+        groups[key] = g
+        order[#order + 1] = g
+      end
+      local lines = {}
+      for _, line in ipairs(mod) do lines[#lines + 1] = line end
+      g.tiers[#g.tiers + 1] = { id = id, level = mod.level or 1, affix = mod.affix, lines = lines }
+    end
+  end
+  for _, g in ipairs(order) do
+    table.sort(g.tiers, function(a, b) return a.level > b.level end)
+    g.label = g.tiers[#g.tiers].lines[1] or g.group -- lowest tier's wording, e.g. "+(5-8) to Strength"
+  end
+  table.sort(order, function(a, b) if a.type ~= b.type then return a.type < b.type end return a.order < b.order end)
+  return { base = item.base.type, implicit = item.base.implicit, groups = order }
+end
+
+-- Check item text the way the simulator will read it: name, base, and every line PoB understood.
+function handlers.checkItem(req)
+  local okItem, item = pcall(function() return new("Item"):Item(req.text) end)
+  if not okItem or not item or not item.base then return { ok = false } end
+  local unknown = {}
+  for _, list in ipairs({ item.implicitModLines, item.explicitModLines }) do
+    for _, ml in ipairs(list or {}) do
+      if ml.extra then unknown[#unknown + 1] = ml.line end
+    end
+  end
+  return { ok = true, name = item.name, rarity = item.rarity, base = item.baseName, unknown = unknown }
+end
+
+function handlers.save()
+  return { xml = build:SaveDB("companion") }
+end
+
+function companion_call(text)
+  local req = json.decode(text)
+  local fn = handlers[req.op]
+  if not fn then return json.encode({ error = "unknown request " .. tostring(req.op) }) end
+  local ok, res = pcall(fn, req)
+  if not ok then return json.encode({ error = tostring(res) }) end
+  return json.encode({ ok = true, data = res })
+end

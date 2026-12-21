@@ -1,0 +1,766 @@
+// Types shared by the main process, preload bridge and renderer.
+
+export type Result<T> = { ok: true; data: T } | { ok: false; error: string }
+
+// ---- .build files (BuildPlanner folder). Format observed from Mobalytics exports. ----
+export type LevelInterval = [number, number]
+
+export interface BuildSkill {
+  id: string // e.g. Metadata/Items/Gems/SkillGemViperStrike
+  level_interval?: LevelInterval
+  support_skills?: { id: string; [k: string]: unknown }[]
+  [k: string]: unknown
+}
+
+export interface BuildSlot {
+  inventory_id: string // Weapon1, Offhand2, Helm, ...
+  additional_text?: string
+  unique_name?: string
+  level_interval?: LevelInterval
+  slot_x?: number
+  slot_y?: number
+  [k: string]: unknown
+}
+
+export interface BuildFile {
+  name: string
+  author?: string
+  link?: string
+  description?: string
+  ascendancy?: string // e.g. Monk3
+  passives?: { id: string; [k: string]: unknown }[]
+  skills?: BuildSkill[]
+  inventory_slots?: BuildSlot[]
+  [k: string]: unknown
+}
+
+// ---- Passive tree (layout from Path of Building's PoE2 tree data) ----
+export type TreeNodeKind = 'normal' | 'notable' | 'keystone' | 'jewel' | 'attribute' | 'classStart' | 'ascStart'
+
+export interface TreeNodeView {
+  h: number // node number (Maxroll / PoB "skill")
+  id: string // .build id, e.g. "energy_shield15"
+  name: string
+  x: number
+  y: number
+  kind: TreeNodeKind
+  stats: string[]
+  asc?: string // ascendancy internal id, e.g. "Ranger1"; absent for the main tree
+  ws?: boolean // weapon-set points only
+  /** Different name/stats for some classes or ascendancies (keyed by class or ascendancy name). */
+  options?: Record<string, { name: string; stats: string[] }>
+}
+
+export interface TreeEdge {
+  a: number
+  b: number
+  arc?: { r: number; sweep: 0 | 1 } // drawn along an orbit instead of a straight line
+}
+
+export interface TreeAscendancy {
+  id: string // internal id used in .build files, e.g. "Ranger1"
+  name: string // e.g. "Deadeye"
+  className: string // e.g. "Ranger"
+  start: number // node number of its start node
+}
+
+export interface TreeLayout {
+  version: string
+  nodes: TreeNodeView[]
+  edges: TreeEdge[]
+  classes: { name: string; root: number }[]
+  ascendancies: TreeAscendancy[]
+  bounds: { minX: number; minY: number; maxX: number; maxY: number }
+  attributes: Record<string, number> // Strength 0, Dexterity 1, Intelligence 2
+}
+
+/** User-made categories per base class, and which category each build file is in. */
+export interface BuildCategories {
+  byClass: Record<string, string[]> // "Duelist" -> ["Bleed", "Poison"]
+  assign: Record<string, string> // build file -> category name (within its class)
+}
+
+// ---- Skill and support gems (from RePoE's export of the game data) ----
+export interface GemInfo {
+  id: string // as .build files use it, e.g. "Metadata/Items/Gems/SkillGemPerforate"
+  name: string
+  color: 'r' | 'g' | 'b' | 'w'
+  kind: 'active' | 'spirit' | 'support'
+  /** Active/spirit: skill types of the skills it grants (Attack, Melee, Strike…). */
+  types?: string[]
+  /** Support: postfix type expressions, read the way the game reads them. */
+  allowed?: string[]
+  excluded?: string[]
+  added?: string[]
+  family?: string // tiers of one support share a family (Brutality I / II / Pure Brutality)
+  /** Support tier 1–5 (the uncut support gem level that makes it); absent for lineage and the like. */
+  tier?: number
+  lineage?: boolean
+}
+
+export interface GemData {
+  version: string
+  /** layout of the saved list (see gems.ts) */
+  format?: number
+  skills: GemInfo[]
+  supports: GemInfo[]
+  ascendancies: { id: string; name: string; className: string }[]
+}
+
+export interface BuildImportResult {
+  builds: BuildSummary[] // a Maxroll planner gives one per profile (Campaign, Maps, Endgame…)
+  notes: string[]
+}
+
+export interface BuildSummary {
+  file: string
+  name: string
+  author?: string
+  ascendancy?: string
+  link?: string
+  passiveCount: number
+  skillCount: number
+  mtime: number
+  size: number
+  error?: string
+}
+
+// ---- DPS simulator: Path of Building's engine on a build, with gear kept beside the .build ----
+
+/** PoB's gear slot names, in the order the simulator shows them. */
+export const SIM_SLOTS = ['Weapon 1', 'Weapon 2', 'Helmet', 'Body Armour', 'Gloves', 'Boots', 'Amulet', 'Ring 1', 'Ring 2', 'Belt', 'Flask 1', 'Flask 2', 'Charm 1', 'Charm 2', 'Charm 3', 'Weapon 1 Swap', 'Weapon 2 Swap'] as const
+
+/** <build>.sim.json, next to <build>.build. The game only reads .build files, so it ignores this one. */
+export interface SimFile {
+  version: 1
+  level: number
+  className?: string // only needed when the build has no ascendancy
+  gemLevel: number // skill gems
+  gemQuality: number
+  mainSkill?: number // PoB socket group index; empty = the strongest
+  items: Record<string, string> // PoB slot name -> item text as the game copies it (Ctrl+C)
+  /** A whole build pasted from Path of Building or PoB Redux, used instead of the above when "use" is on. */
+  pob?: { xml: string; name: string; use: boolean; at: number }
+}
+
+export interface SimSkill {
+  index: number
+  label: string
+  enabled: boolean
+  active: boolean
+  dps?: number
+  problem?: string
+}
+
+export interface SimResult {
+  source: 'build' | 'pob'
+  name: string
+  level: number
+  className?: string
+  ascendancy?: string
+  mainSkill: number
+  problem?: string
+  skills: SimSkill[]
+  stats: Record<string, number>
+  warnings: string[]
+  ms: number
+  spirit?: SimSpirit
+}
+
+export interface SimBase {
+  name: string
+  type: string
+  /** armour and shields: the attributes it's for, "Str", "Str/Dex"… */
+  attr?: string
+  subType?: string
+  level: number
+  implicit?: string
+}
+
+export interface SimModTier {
+  id: string
+  level: number
+  affix?: string
+  lines: string[] // e.g. "+(10-19) to maximum Life"
+}
+
+export interface SimModGroup {
+  key: string
+  type: 'Prefix' | 'Suffix'
+  group: string
+  label: string
+  tiers: SimModTier[] // best first
+}
+
+export interface SimItemCheck {
+  ok: boolean
+  name?: string
+  rarity?: string
+  base?: string
+  unknown?: string[]
+}
+
+export interface SimSpirit {
+  /** Spirit the character has (level, quest rewards counted by PoB, gear in the simulator). */
+  total?: number
+  /** Spirit all the build's persistent skills reserve together. */
+  required: number
+  list: { name: string; cost: number }[]
+}
+
+export interface SimUnique {
+  name: string
+  base: string
+  type: string
+  text: string
+}
+
+// ---- Item filters ----
+export interface FilterSummary {
+  file: string
+  size: number
+  mtime: number
+  active: boolean
+}
+
+export interface FilterBlock {
+  line: number
+  kind: 'Show' | 'Hide' | 'Minimal'
+  comment?: string
+}
+
+/** User-named folders: folder names in order, and which item (file or online id) sits in which. */
+export interface FolderSet {
+  folders: string[]
+  assign: Record<string, string>
+}
+export interface FilterFolders {
+  local: FolderSet
+  online: FolderSet
+}
+
+/** A filter followed on pathofexile.com, as the game caches it in OnlineFilters/. */
+export interface OnlineFilterSummary {
+  id: string
+  name: string
+  version?: string
+  updated?: string
+  size: number
+  active: boolean
+}
+
+/** One row of the official "Popular Item Filters" ladder. */
+export interface LadderEntry {
+  rank: number
+  name: string
+  author: string
+  version: string
+  followers: number
+  copies: number
+  url: string
+  neversink?: string // strictness key, e.g. "2-SEMI-STRICT", when it's one of NeverSink's
+}
+
+export const NEVERSINK_STYLES = ['Default', 'Aura', 'Cobalt', 'CustomSounds', 'DarkMode', 'Mythic', 'Nebula', 'SunPrism', 'Vaal', 'Zen'] as const
+export type NeverSinkStyle = (typeof NEVERSINK_STYLES)[number]
+
+/** Item bases for the loot preview (from the game data). */
+export interface ItemBase {
+  name: string
+  cls: string // filter class name, e.g. "Body Armours"
+  drop: number
+  w: number
+  h: number
+  armour?: number
+  evasion?: number
+  es?: number
+  stack?: number
+}
+
+// ---- Settings (public view: secrets are never sent to the renderer) ----
+export interface Settings {
+  hotkey: string
+  hideOnBlur: boolean
+  importDownloads: boolean // copy .build files that land in Downloads into BuildPlanner
+  league: string
+  accountName: string
+  hasSession: boolean
+  gameDocsDir: string
+  logPath: string // game's logs\Client.txt; empty = find it automatically
+  priceCheck: boolean // show the price popup when an item is copied with Ctrl+C in game
+  wealthCapture: boolean // record copied stacks (Ctrl+C) into Wealth
+  whisperAlerts: boolean // pop up a card for trade whispers
+  dangerMods: string[] // waystone mod text to warn about (case-insensitive, part of the line is enough)
+  uiSounds: boolean // play the game's interface sounds on clicks and window opens
+  soundOpen: string // sound ids from assets/game/sounds; '' = none
+  soundClose: string
+  soundTab: string
+  soundClick: string
+  soundSettings: string // the gear (the game's Options button)
+  soundVolume: number // 0..100, on top of the game's own volume
+  soundLevels: Partial<Record<SoundSlot, number>> // 0..100 per sound
+  gamepad: boolean // drive the companion with an Xbox controller
+  gamepadGuide: boolean // the Guide (home) button opens and closes the companion
+  gamepadPriceCheck: boolean // in game, the left stick click copies the selected item (Ctrl+C) to price it
+  gamepadGameBar: boolean // while running, turn off Game Bar's own controller button (restored on quit)
+}
+
+export type SoundSlot = 'soundOpen' | 'soundClose' | 'soundTab' | 'soundClick' | 'soundSettings'
+
+export type SettingsPatch = Partial<Omit<Settings, 'hasSession'>>
+
+// ---- Game cursor (from the game's config) ----
+export interface GameCursor {
+  id: string // WindowCursors id, e.g. Default, HighContrast, ContrastGreenArmour
+  file: string // image base name under assets/game/cursors
+  px: number // drawn size in CSS px
+  hover: boolean // cursor_hover_image_enabled
+  pressed: boolean // cursor_pressed_image_enabled
+  found: boolean // false when the config file couldn't be read
+}
+
+// ---- Endgame castles (GGG public feed) ----
+export interface Castle {
+  index: number
+  x: number
+  y: number
+  faction: string
+  account: string
+  strength: number // relative_strength, 0..1
+  commanders: number
+  captured: number // ms epoch
+  adjacent: number[]
+  flags: string[]
+}
+
+export interface CastleMap {
+  league: string
+  fetchedAt: number
+  lastUpdate: number // feed's meta.last_update, ms epoch
+  castles: Castle[]
+}
+
+// ---- Economy (poe.ninja) ----
+export interface NinjaLeague {
+  name: string
+  displayName: string
+  hardcore: boolean
+  current: boolean
+}
+
+export interface EconomyCategory {
+  type: string // poe.ninja "type" param, e.g. Currency, Ritual (= Omens), UniqueArmours
+  label: string
+  source: 'exchange' | 'stash'
+}
+
+export interface PriceLine {
+  id: string
+  name: string
+  baseType?: string // uniques only
+  variant?: string // e.g. "Temporalis Runemastered Silk Robe"
+  corrupted?: boolean
+  category: string
+  primaryValue: number // in PriceTable.primary (divine)
+  exaltedValue: number
+  icon?: string
+  change: number | null // 7-day % change
+  volume?: number // exchange volume, or listing count for uniques
+}
+
+export interface PriceTable {
+  league: string
+  type: string
+  fetchedAt: number
+  primary: string // currency the values are quoted in, normally "divine"
+  exaltedPerPrimary: number
+  divineInExalted: number
+  lines: PriceLine[]
+}
+
+// ---- Wealth ----
+export interface ValuedItem {
+  name: string
+  qty: number
+  each: number // exalted
+  total: number // exalted
+  tab: string
+  icon?: string
+}
+
+export interface WealthSnapshot {
+  ts: number
+  league: string
+  totalExalted: number
+  divineInExalted: number
+  tabs: { name: string; value: number; items: number }[]
+  topItems: ValuedItem[]
+  unpriced: number // item stacks we found no price for
+  note?: string
+}
+
+export interface Holding {
+  item: string
+  qty: number
+  source: string // 'stash:Stash'
+  base?: string // base type, for uniques (poe.ninja prices them by name + base)
+  updatedAt: number
+}
+
+/** One stack from a public stash tab, as the browser extension sends it. */
+export interface PublicItem {
+  stash: string
+  name: string // unique name, or the type line for currency etc.
+  base?: string
+  qty: number
+  // Where it sits in its stash tab (from the trade listing), for the stash price overlay.
+  x?: number
+  y?: number
+  w?: number
+  h?: number
+}
+
+// ---- Stash price overlay ----
+export interface StashCell {
+  tab: string
+  name: string
+  base?: string
+  qty: number
+  x: number
+  y: number
+  w: number
+  h: number
+  each?: number // exalted
+  total?: number
+}
+export interface StashLayout {
+  league: string
+  syncedAt: number | null
+  tabs: string[]
+  cells: StashCell[]
+  divineInExalted: number
+}
+export interface StashOverlayPrefs {
+  tab: string
+  grid: 12 | 24
+  minValue: number // hide labels under this many exalted
+}
+
+// ---- Game log (logs/Client.txt) ----
+export interface GameState {
+  logPath: string | null
+  logError?: string
+  zone?: string
+  areaId?: string
+  areaLevel?: number
+  enteredAt?: number
+  character?: string
+  charClass?: string
+  level?: number
+}
+
+/** One trade listing for the price popup's quick search. */
+export interface QuickListing {
+  amount: number | null
+  currency: string
+  /** when it was listed (ms) */
+  indexed: number
+  seller: string
+  online: boolean
+  ilvl?: number
+  corrupted: boolean
+}
+export interface QuickResult {
+  total: number
+  listings: QuickListing[]
+  /** the same search on the trade site */
+  url: string
+}
+
+/** A name seen levelling up in the game log; "mine" once the player picked it (or ticked bonuses for it). */
+export interface CharacterInfo {
+  name: string
+  mine: boolean
+  charClass: string
+  level: number
+}
+
+export interface TradeWhisper {
+  id: string
+  ts: number
+  dir: 'from' | 'to'
+  who: string
+  text: string
+  buy?: { item: string; price?: string; league?: string; tab?: string; left?: number; top?: number }
+}
+
+export interface PlaySession {
+  start: number
+  end?: number
+  lastActive: number
+  maps: number
+  mapMs: number
+  seeds: string[] // map instances already counted
+  inMapSince?: number
+  startWealth?: { ts: number; total: number }
+  endWealth?: { ts: number; total: number }
+}
+export interface SessionInfo {
+  current: PlaySession | null
+  past: PlaySession[]
+  latestWealth?: { ts: number; total: number }
+  divineInExalted?: number
+}
+
+// ---- Campaign checklist ----
+export interface CampaignProgress {
+  character: string // whose ticks these are ('' before the log names a character)
+  done: string[]
+  characters: string[]
+}
+
+// ---- Price check popup ----
+export interface TradeStat {
+  id: string
+  text: string // the mod line as copied
+  value?: number
+  kind: string // explicit, implicit, rune, enchant, ...
+}
+export interface PriceCheckItem {
+  text: string // the copied text
+  name?: string
+  base: string
+  cls: string
+  rarity: string // as copied: Normal, Magic, Rare, Unique, Currency, Gem ...
+  ilvl: number
+  stack?: number
+  /** Set when Record stacks is on and this copy was saved to Wealth. */
+  recorded?: { qty: number; prev?: number }
+  quality?: number
+  gemLevel?: number
+  waystoneTier?: number
+  corrupted: boolean
+  mods: string[]
+  props: string[] // waystone/item property lines (Item Quantity: +40% ...)
+  stats: TradeStat[]
+  danger: string[] // mod lines that matched dangerMods
+  isMap: boolean
+  filter?: FilterMatchInfo
+  league: string
+}
+export interface FilterMatchInfo {
+  file: string
+  online: boolean
+  vis: 'Show' | 'Hide' | 'Minimal' | 'Default'
+  rule?: string // label of the deciding rule
+  ours: boolean // a quick rule made by the companion decides it
+  size?: number
+}
+export interface ItemPrice {
+  each: number // exalted
+  total: number
+  divineInExalted: number
+  change: number | null
+  volume?: number
+  matched: string
+  icon?: string
+}
+export type FilterQuickAction = 'hide' | 'highlight' | 'show' | 'undo'
+
+// ---- Build guide overlay ----
+export interface GuidePrefs {
+  build: string // build file
+}
+
+
+// ---- Bridge exposed on window.poe ----
+export interface UpdateStatus {
+  state: 'idle' | 'checking' | 'none' | 'available' | 'downloading' | 'ready' | 'error'
+  current: string
+  kind: 'installed' | 'portable' | 'dev' // only the installed copy can update itself
+  latest?: string
+  url?: string
+  notes?: string
+  percent?: number
+  error?: string
+}
+
+export type PoeEvent =
+  | 'update:status'
+  | 'builds:changed'
+  | 'filters:changed'
+  | 'overlay:shown'
+  | 'holdings:changed'
+  | 'game:state'
+  | 'game:whisper' // payload: TradeWhisper
+  | 'session:changed'
+  | 'settings:changed'
+  | 'campaign:changed'
+  | 'price:item' // payload: PriceCheckItem
+  | 'stash:changed'
+  | 'pad:state' // payload: PadState, to the window the controller drives
+  | 'pad:status' // payload: { connected, active }
+  | 'builds:imported' // payload: { name } or { error }, from the Downloads watcher
+
+export interface PoeApi {
+  update: { status(): Promise<Result<UpdateStatus>>; check(): Promise<Result<UpdateStatus>>; install(): Promise<Result<UpdateStatus>> }
+  gems: { data(): Promise<Result<GemData>> }
+  tree: {
+    layout(): Promise<Result<TreeLayout>>
+    /** Opens the passive tree editor window for a build file. */
+    open(file: string): Promise<Result<void>>
+  }
+  hide(): Promise<Result<void>>
+  settings: {
+    get(): Promise<Result<Settings>>
+    update(patch: SettingsPatch): Promise<Result<Settings>>
+    setSession(poesessid: string): Promise<Result<Settings>>
+    clearSession(): Promise<Result<Settings>>
+  }
+  builds: {
+    dir(): Promise<Result<string>>
+    list(): Promise<Result<BuildSummary[]>>
+    read(file: string): Promise<Result<BuildFile>>
+    write(file: string, data: BuildFile): Promise<Result<BuildSummary>>
+    create(data: BuildFile): Promise<Result<BuildSummary>>
+    remove(file: string): Promise<Result<void>>
+    categories(): Promise<Result<BuildCategories>>
+    setCategories(c: BuildCategories): Promise<Result<BuildCategories>>
+    importUrl(url: string): Promise<Result<BuildImportResult>>
+    importText(text: string): Promise<Result<BuildSummary>>
+    openFolder(): Promise<Result<void>>
+  }
+  sim: {
+    read(file: string): Promise<Result<SimFile>>
+    write(file: string, data: SimFile): Promise<Result<SimFile>>
+    run(file: string, mainSkill?: number): Promise<Result<SimResult>>
+    importPob(file: string, text: string): Promise<Result<SimFile>>
+    uniques(query: string): Promise<Result<SimUnique[]>>
+    classes(): Promise<Result<string[]>>
+    clipboard(): Promise<Result<string>>
+    bases(slot: string): Promise<Result<SimBase[]>>
+    mods(base: string, ilvl: number): Promise<Result<{ base: string; implicit?: string; groups: SimModGroup[] }>>
+    checkItem(text: string): Promise<Result<SimItemCheck>>
+    spirit(file: string): Promise<Result<SimSpirit>>
+  }
+  filters: {
+    list(): Promise<Result<FilterSummary[]>>
+    read(file: string): Promise<Result<{ text: string; blocks: FilterBlock[] }>>
+    write(file: string, text: string): Promise<Result<FilterSummary>>
+    create(file: string, text: string): Promise<Result<FilterSummary>>
+    remove(file: string): Promise<Result<void>>
+    online(): Promise<Result<OnlineFilterSummary[]>>
+    readOnline(id: string): Promise<Result<{ text: string; name: string }>>
+    ladder(): Promise<Result<LadderEntry[]>>
+    getNeverSink(strictness: string, style: NeverSinkStyle, overwrite: boolean): Promise<Result<{ file: string; version?: string } | { exists: string }>>
+    open(file: string, online?: boolean): Promise<Result<void>>
+    openFolder(): Promise<Result<void>>
+    openUrl(url: string): Promise<Result<void>>
+    bases(): Promise<Result<ItemBase[]>>
+    sounds(): Promise<Result<string[]>>
+    sound(name: string): Promise<Result<string>>
+    folders(): Promise<Result<FilterFolders>>
+    setFolders(f: FilterFolders): Promise<Result<FilterFolders>>
+    reload(file: string): Promise<Result<string>>
+  }
+  ninja: {
+    leagues(): Promise<Result<NinjaLeague[]>>
+    categories(): Promise<Result<EconomyCategory[]>>
+    category(league: string, type: string, force?: boolean): Promise<Result<PriceTable>>
+  }
+  castles: {
+    get(league: string, force?: boolean): Promise<Result<CastleMap>>
+  }
+  holdings: {
+    list(): Promise<Result<Holding[]>>
+    remove(item: string, base?: string): Promise<Result<Holding[]>>
+    clear(): Promise<Result<void>>
+  }
+  wealth: {
+    snapshot(): Promise<Result<WealthSnapshot>>
+    history(): Promise<Result<WealthSnapshot[]>>
+    clearHistory(): Promise<Result<void>>
+  }
+  game: {
+    state(): Promise<Result<GameState>>
+    whispers(): Promise<Result<TradeWhisper[]>>
+    clearWhispers(): Promise<Result<void>>
+    /** Your characters, then other names that levelled up recently in the log (party members too). */
+    characters(): Promise<Result<CharacterInfo[]>>
+    /** Say which character you're on; the log doesn't name it on login. */
+    setCharacter(name: string): Promise<Result<void>>
+    /** Put a chat command or reply on the clipboard, ready to paste in game. */
+    copy(text: string): Promise<Result<void>>
+    dismissWhisper(id: string): Promise<Result<void>>
+  }
+  session: {
+    info(): Promise<Result<SessionInfo>>
+    start(): Promise<Result<SessionInfo>>
+    stop(): Promise<Result<SessionInfo>>
+    snapshot(): Promise<Result<SessionInfo>>
+    clear(): Promise<Result<SessionInfo>>
+  }
+  campaign: {
+    progress(character?: string): Promise<Result<CampaignProgress>>
+    toggle(character: string, id: string): Promise<Result<CampaignProgress>>
+  }
+  price: {
+    /** The item the popup is showing (the popup asks for it when it loads). */
+    current(): Promise<Result<PriceCheckItem | null>>
+    lookup(): Promise<Result<ItemPrice | null>>
+    openTrade(stats: string[], useName: boolean): Promise<Result<void>>
+    /** The same search, with the cheapest listings returned for the popup. */
+    quickTrade(stats: string[], useName: boolean): Promise<Result<QuickResult>>
+    filterAction(action: FilterQuickAction): Promise<Result<FilterMatchInfo>>
+    /** Show the popup for this item text, as if it was copied in game (for trying it out). */
+    test(text: string): Promise<Result<void>>
+    /** Waystone drawback mods (patterns with #) for the warning-list picker. */
+    waystoneMods(): Promise<Result<string[]>>
+  }
+  guide: {
+    open(): Promise<Result<void>>
+  }
+  /** The campaign bonuses tracker drawn over the game. */
+  hud: {
+    /** Show or hide it; returns whether it's showing now. */
+    toggle(): Promise<Result<boolean>>
+    isOpen(): Promise<Result<boolean>>
+  }
+  /** For the small floating windows (popup, guide, stash overlay, whisper cards). */
+  ui: {
+    /** The game's mouse cursor setting. */
+    cursor(): Promise<Result<GameCursor>>
+    /** The game's sound-effects volume (master x effects), 0..1. */
+    soundVolume(): Promise<Result<number>>
+    fit(height: number): Promise<Result<void>>
+    /** Resize from the window's own grip (transparent windows have no resizable border). */
+    size(width: number, height: number): Promise<Result<void>>
+    close(): Promise<Result<void>>
+    /** Let clicks fall through to the game (true) or be caught by the window (false). */
+    clickThrough(on: boolean): Promise<Result<void>>
+    /** Hand keyboard focus back to the game (when the mouse leaves a pinned window). */
+    release(): Promise<Result<void>>
+    /** The editor windows' own title bar buttons. */
+    window(action: 'minimize' | 'maximize' | 'close'): Promise<Result<void>>
+  }
+  stash: {
+    layout(): Promise<Result<StashLayout>>
+    prefs(): Promise<Result<StashOverlayPrefs>>
+    setPrefs(p: StashOverlayPrefs): Promise<Result<StashOverlayPrefs>>
+    open(): Promise<Result<void>>
+  }
+  /** Controller support: real input into this window, and "back" with nothing left to close. */
+  pad: {
+    input(
+      i:
+        | { type: 'move' | 'down' | 'up'; x: number; y: number; button?: 'left' | 'right'; held?: boolean }
+        | { type: 'wheel'; x: number; y: number; dx: number; dy: number }
+        | { type: 'key'; key: string }
+    ): Promise<Result<void>>
+    back(): Promise<Result<void>>
+    /** An editor's Start menu: close this window and hand the controller back to the panel. */
+    closeWindow(): Promise<Result<void>>
+    status(): Promise<Result<{ connected: boolean; active: boolean; mode: boolean }>>
+  }
+  on(event: PoeEvent, cb: (payload?: unknown) => void): () => void
+}

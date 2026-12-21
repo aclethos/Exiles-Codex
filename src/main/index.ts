@@ -1,0 +1,272 @@
+// Overlay window: a frameless, transparent, always-on-top panel docked to the right edge,
+// toggled with a global hotkey. It never touches the game process (no injection, no memory
+// reads). The one input it ever sends the game is a single Ctrl+C when the player clicks the
+// controller's left stick to price-check an item (padCopy.ts): one keystroke per press, as the
+// player would type it, which stays within GGG's third-party tool rules.
+import { app, BrowserWindow, globalShortcut, Menu, nativeImage, screen, Tray } from 'electron'
+import { join } from 'node:path'
+import { existsSync } from 'node:fs'
+import { registerIpc } from './ipc'
+import { getSettings } from './settings'
+import { closeFloating, initFloating, prepareFloating } from './floating'
+import { setPadMode, startGamepad, stopGamepad } from './gamepad'
+import { stopPob } from './pob/engine'
+import { releaseGameBar, syncGameBar } from './gameBar'
+import { giveBackFocus, startFocusWatch, stopFocusWatch } from './gameFocus'
+import { APP_NAME } from '../shared/brand'
+
+const PANEL_WIDTH = 640
+
+let win: BrowserWindow | null = null
+let tray: Tray | null = null
+let registeredHotkey: string | null = null
+
+function webPreferences(): Electron.WebPreferences {
+  // autoplay: the game's window-open sound plays when the overlay appears, before any click in it
+  return { preload: join(__dirname, '../preload/index.js'), contextIsolation: true, sandbox: false, autoplayPolicy: 'no-user-gesture-required' }
+}
+
+function loadView(w: BrowserWindow, query: Record<string, string>): void {
+  if (process.env['ELECTRON_RENDERER_URL']) w.loadURL(`${process.env['ELECTRON_RENDERER_URL']}?${new URLSearchParams(query)}`)
+  else w.loadFile(join(__dirname, '../renderer/index.html'), { query })
+}
+
+function createWindow(): void {
+  const { workArea } = screen.getPrimaryDisplay()
+  win = new BrowserWindow({
+    x: workArea.x + workArea.width - PANEL_WIDTH,
+    y: workArea.y,
+    width: PANEL_WIDTH,
+    height: workArea.height,
+    frame: false,
+    transparent: true,
+    resizable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    show: false,
+    backgroundColor: '#00000000',
+    webPreferences: webPreferences()
+  })
+  // 'screen-saver' keeps it above borderless-fullscreen games.
+  win.setAlwaysOnTop(true, 'screen-saver')
+
+  win.on('blur', () => {
+    if (getSettings().hideOnBlur) win?.hide()
+  })
+
+  // POE_COMPANION_TAB opens a given tab (used by the screenshot self-test).
+  loadView(win, { tab: process.env['POE_COMPANION_TAB'] ?? '' })
+}
+
+/** viaPad: opened with the controller's Guide button (controller mode); otherwise mouse mode. */
+function show(tab?: string, viaPad = false): void {
+  if (!win) return
+  setPadMode(viaPad)
+  win.show()
+  win.focus()
+  win.webContents.send('overlay:shown', tab ? { tab } : undefined)
+}
+
+function hide(): void {
+  // Closed with the button or hotkey: the game gets keyboard focus back, no click needed.
+  giveBackFocus()
+  win?.hide()
+}
+
+function toggle(): void {
+  if (win?.isVisible()) hide()
+  else show()
+}
+
+// ---- Passive tree editor: its own resizable window, one per build file ----
+const treeWins = new Map<string, BrowserWindow>()
+
+function openTree(file: string): void {
+  const open = treeWins.get(file)
+  if (open && !open.isDestroyed()) {
+    open.show()
+    open.focus()
+    return
+  }
+  const { workArea } = screen.getPrimaryDisplay()
+  const w = new BrowserWindow({
+    width: Math.min(1500, workArea.width - 80),
+    height: Math.min(950, workArea.height - 60),
+    minWidth: 900,
+    minHeight: 600,
+    title: 'Passive Tree',
+    backgroundColor: '#0e0d0c',
+    frame: false, // the page draws the game's own title bar and buttons
+    autoHideMenuBar: true,
+    webPreferences: webPreferences()
+  })
+  treeWins.set(file, w)
+  w.on('closed', () => treeWins.delete(file))
+  loadView(w, { view: 'tree', file })
+}
+
+// ---- Filter editor: its own window, one per filter ----
+const filterWins = new Map<string, BrowserWindow>()
+
+function openFilter(file: string, online: boolean): void {
+  const key = (online ? 'online:' : '') + file
+  const open = filterWins.get(key)
+  if (open && !open.isDestroyed()) {
+    open.show()
+    open.focus()
+    return
+  }
+  const { workArea } = screen.getPrimaryDisplay()
+  const w = new BrowserWindow({
+    width: Math.min(1600, workArea.width - 60),
+    height: Math.min(980, workArea.height - 40),
+    minWidth: 1000,
+    minHeight: 640,
+    title: 'Filter Editor',
+    backgroundColor: '#0e0d0c',
+    frame: false, // the page draws the game's own title bar and buttons
+    autoHideMenuBar: true,
+    webPreferences: webPreferences()
+  })
+  filterWins.set(key, w)
+  w.on('closed', () => filterWins.delete(key))
+  loadView(w, { view: 'filter', file, ...(online ? { online: '1' } : {}) })
+}
+
+/** Game Bar's controller button stays off while the Guide button opens the companion. */
+const wantGameBarOff = (): boolean => {
+  const s = getSettings()
+  return s.gamepad !== false && s.gamepadGuide !== false && s.gamepadGameBar !== false
+}
+
+function applyHotkeys(): void {
+  syncGameBar(wantGameBarOff())
+  const key = getSettings().hotkey
+  if (registeredHotkey === key) return
+  if (registeredHotkey) globalShortcut.unregister(registeredHotkey)
+  registeredHotkey = null
+  if (key && globalShortcut.register(key, toggle)) registeredHotkey = key
+  else if (key) console.warn(`Could not register hotkey ${key}; another app may own it.`)
+}
+
+/** 16x16 gold diamond, drawn in code so there's no binary asset to ship. */
+function trayIcon(): Electron.NativeImage {
+  const s = 16
+  const buf = Buffer.alloc(s * s * 4)
+  for (let y = 0; y < s; y++)
+    for (let x = 0; x < s; x++) {
+      if (Math.abs(x - 7.5) + Math.abs(y - 7.5) > 7.5) continue
+      const i = (y * s + x) * 4
+      buf[i] = 0x5a // B
+      buf[i + 1] = 0xa0 // G
+      buf[i + 2] = 0xc8 // R
+      buf[i + 3] = 0xff
+    }
+  return nativeImage.createFromBitmap(buf, { width: s, height: s })
+}
+
+function createTray(): void {
+  tray = new Tray(trayIcon())
+  tray.setToolTip(APP_NAME)
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: `Show / hide (${getSettings().hotkey})`, click: toggle },
+      { type: 'separator' },
+      { label: 'Quit', click: () => app.quit() }
+    ])
+  )
+  tray.on('click', toggle)
+}
+
+// Dev only: run against a throwaway data folder (self-tests must never touch real holdings).
+// Settings and data stay where they've always been (%APPDATA%\poe2-companion) after the rename;
+// a fresh install keeps them in %APPDATA%\Exiles Codex.
+if (process.env['POE_COMPANION_USERDATA']) app.setPath('userData', process.env['POE_COMPANION_USERDATA'])
+else {
+  const old = join(app.getPath('appData'), 'poe2-companion')
+  app.setPath('userData', existsSync(old) ? old : join(app.getPath('appData'), 'Exiles Codex'))
+}
+
+// Dev self-test of build import: POE_COMPANION_IMPORTTEST=<url> (use with POE_COMPANION_USERDATA
+// whose settings point gameDocsDir at a scratch folder). Writes import-result.json and quits.
+const importTest = process.env['POE_COMPANION_IMPORTTEST']
+if (importTest) {
+  app.whenReady().then(async () => {
+    const { importFromUrl } = await import('./services/buildImport')
+    const out = join(app.getPath('userData'), 'import-result.json')
+    const result = await importFromUrl(importTest).then(
+      (r) => ({ ok: true, ...r }),
+      (e: Error) => ({ ok: false, error: e.message })
+    )
+    require('node:fs').writeFileSync(out, JSON.stringify(result, null, 2))
+    app.exit(0)
+  })
+} else if (!app.requestSingleInstanceLock()) {
+  app.quit()
+} else {
+  app.on('second-instance', () => show())
+
+  app.whenReady().then(() => {
+    initFloating({ webPreferences, loadView })
+    startFocusWatch()
+    createWindow()
+    const stopWatchers = registerIpc({ win: () => win, hide, onSettings: applyHotkeys, openTree, openFilter })
+    // Dev self-test: POE_COMPANION_TREE=<build file> opens the tree editor at launch.
+    if (process.env['POE_COMPANION_TREE']) openTree(process.env['POE_COMPANION_TREE'])
+// Dev self-test: POE_COMPANION_FILTER=<file> (or online:<id>) opens the filter editor at launch.
+const devFilter = process.env['POE_COMPANION_FILTER']
+if (devFilter) openFilter(devFilter.replace(/^online:/, ''), devFilter.startsWith('online:'))
+    applyHotkeys()
+    // Guide opens the panel, or brings it forward if it's open behind something; closes it if in front.
+    startGamepad({ main: () => win, showMain: () => show(undefined, true), toggleMain: () => (win?.isVisible() && win.isFocused() ? hide() : show(undefined, true)), hideMain: hide, closeFloating })
+    createTray()
+    if (!process.env['POE_COMPANION_SNAPSHOT']) prepareFloating()
+    app.on('will-quit', () => {
+      stopFocusWatch()
+      stopGamepad()
+      stopPob()
+      releaseGameBar()
+      stopWatchers()
+      globalShortcut.unregisterAll()
+    })
+    // Show once on launch so it's obvious the app started.
+    win?.once('ready-to-show', () => show())
+
+    // Dev self-test: POE_COMPANION_SNAPSHOT=<file.png> renders, saves a screenshot, and quits.
+    const snapPath = process.env['POE_COMPANION_SNAPSHOT']
+    if (snapPath) {
+      // With POE_COMPANION_TREE, shoot the tree window instead (it waits for the tree data).
+      const target = process.env['POE_COMPANION_TREE'] ? [...treeWins.values()][0] : devFilter ? [...filterWins.values()][0] : win
+      const delay = Number(process.env['POE_COMPANION_SNAPSHOT_DELAY'] ?? 2500)
+      // Pass the page's console errors through, so a crashed render shows up in the log.
+      target?.webContents.on('console-message', (e) => {
+        if (e.level === 'error') console.error('RENDERER ' + e.message)
+      })
+      target?.webContents.once('did-finish-load', () =>
+        setTimeout(async () => {
+          // POE_COMPANION_SNAPSHOT_JS: script to run in the page first (e.g. zoom, click).
+          const js = process.env['POE_COMPANION_SNAPSHOT_JS']
+          // It may return { clicks: [{x, y}], after: "<js>" }: real mouse clicks are sent at those
+          // points (through Chromium's input path, like a user), then `after` runs.
+          const res = js ? await target.webContents.executeJavaScript(js).catch((e) => console.error('snapshot js', e)) : null
+          for (const c of (res?.clicks ?? []) as { x: number; y: number }[]) {
+            const at = { x: Math.round(c.x), y: Math.round(c.y) }
+            target.webContents.sendInputEvent({ type: 'mouseMove', ...at })
+            await new Promise((r) => setTimeout(r, 120))
+            target.webContents.sendInputEvent({ type: 'mouseDown', button: 'left', clickCount: 1, ...at })
+            await new Promise((r) => setTimeout(r, 60))
+            target.webContents.sendInputEvent({ type: 'mouseUp', button: 'left', clickCount: 1, ...at })
+            await new Promise((r) => setTimeout(r, 300))
+          }
+          if (res?.after) console.log('SNAPSHOT_AFTER ' + JSON.stringify(await target.webContents.executeJavaScript(res.after).catch((e) => String(e))))
+          const img = await target.webContents.capturePage()
+          require('node:fs').writeFileSync(snapPath, img.toPNG())
+          app.quit()
+        }, delay)
+      )
+    }
+  })
+
+  // Keep running in the tray when the window is hidden/closed.
+  app.on('window-all-closed', () => {})
+}

@@ -1,0 +1,114 @@
+# Exile's Codex
+
+An all-in-one overlay for Path of Exile 2: build planner, item filter editor, poe.ninja prices, and wealth tracking. It's styled to match the in-game panels.
+
+## Why an overlay and not an addon
+
+PoE2 has no addon API. GGG bans tools that inject into the client or read its memory. This app is a separate, transparent, always-on-top window (the same approach as Exiled Exchange 2). It only reads and writes your files in `Documents\My Games\Path of Exile 2` and calls public web APIs. **Run the game in borderless windowed mode** so the overlay can draw on top.
+
+## Run
+
+```powershell
+npm install
+node node_modules\electron\install.js   # only if npm skipped Electron's download
+npm run dev      # hot-reloading dev mode
+npm run build    # production build into out/
+npm start        # run the production build
+```
+
+Toggle the overlay with **Ctrl+Shift+Space** (you can change this in Settings). Right-click the tray icon (a gold diamond) to quit.
+
+## Layout
+
+```
+src/main/            Electron main process (Node)
+  index.ts           overlay window, hotkey, tray
+  ipc.ts             IPC handlers, clipboard watcher, file watchers
+  settings.ts        settings; POESESSID encrypted with Windows DPAPI (safeStorage)
+  services/
+    builds.ts        .build read/write/watch (BuildPlanner folder, minified JSON)
+    buildImport.ts   URL / pasted-JSON / Downloads import
+    maxroll.ts       Maxroll planner -> .build (passive history, gems, gear slots)
+    gameData.ts      RePoE passive tree + base item names, cached daily
+    filters.ts       .filter read/write/outline, active filter from Config.ini
+    ninja.ts         poe.ninja prices (15 min cache)
+    holdings.ts      per-league item counts recorded by Ctrl+C
+    wealth.ts        holdings valuation, snapshot history
+src/preload/         contextBridge -> window.poe
+src/shared/types.ts  types shared by every layer
+src/renderer/        React UI (views/, styles/poe.css)
+```
+
+Every overwrite or delete first copies the old file to `%APPDATA%\poe2-companion\backups\`.
+
+## Module status
+
+| Module | Status |
+|---|---|
+| Overlay shell (window, hotkey, tray, PoE-styled UI) | Working |
+| Build planner: list, edit details, skills and supports, passives, raw JSON, live reload from disk | Working |
+| Build import: Maxroll planner and guide links (one .build per profile: Campaign, Maps, Endgame…), pasted JSON, direct `.build` URLs, dropped `.build` files, optional auto-import from Downloads | Working, tested on 3 live Maxroll guides |
+| Build import: Mobalytics links | Working: one .build per stage, from Mobalytics' public build API (the one its Download button uses; approach credited to PoB Redux) |
+| Passive tree editor | Working: Builds → open a build → **Passive tree**. Pan, zoom, search, click to allocate (shortest path) or refund, weapon set 1/2 points, ascendancy switcher, Save/Revert/Undo. Layout and stat text from Path of Building PoE2's tree data (MIT) |
+| Filters: list, active filter, raw editor, block outline, save with backup | Working |
+| Filters: reload in game | **Stub**: the game reloads only when you re-select the filter. Next step is checking whether PoE2 accepts a reload chat command |
+| Filters: rule editor with loot preview, sound previews, folders, NeverSink download | Working |
+| poe.ninja prices: 23 categories (exchange items plus uniques and tablets), league list, 7-day change, volume | Working, verified against live data |
+| Wealth: stacks recorded with Ctrl+C, valuation, history, per-hour rate | Working (tested with sample copied stacks, 2026-12-20) |
+| Play tab: character, level and zone from the game log (`logs/Client.txt`, found in Steam libraries or set by hand) | Working |
+| Price check: copy an item in game (Ctrl+C) and a popup shows the poe.ninja price, a trade search with matched mods, waystone mod warnings, and the filter rule that shows it | Working. The app watches the clipboard and never sends keys to the game |
+| Quick filter rules from the price popup (hide, highlight, show, remove) | Working. Added as plain text at the top of the filter in use; removing one restores the file exactly |
+| Build guide window pinned over the game (skills, supports, gear for your level) | Working |
+| Stash price overlay (labels on the stash grid, click-through when locked) | No data source: item positions came from the retired browser extension |
+| Trade whisper cards (buttons copy /invite, /tradewith and replies to paste) | Working |
+| Session tracker (maps, time in maps, stash change per hour) | Working |
+| Campaign bonus checklist per character (Acts 1-6, 1.0) | Working, ticks are manual; the current zone is highlighted |
+
+## poe.ninja API (confirmed 2026-12-19)
+
+- `GET https://poe.ninja/poe2/api/data/index-state` returns the leagues (`economyLeagues`, `oldEconomyLeagues`).
+- `GET .../poe2/api/economy/exchange/current/overview?league=<name>&type=<T>` returns Currency Exchange items. `T` is one of: Currency, Fragments, Abyss, UncutGems, LineageSupportGems, Essences, SoulCores, Idols, Runes, Ritual (omens), Expedition, Delirium, Breach, Verisium, Forgemarks.
+- `GET .../poe2/api/economy/stash/current/item/overview?league=<name>&type=<T>` returns uniques. `T` is one of: UniqueWeapons, UniqueArmours, UniqueAccessories, UniqueFlasks, UniqueCharms, UniqueJewels, UniqueTablets, PrecursorTablets.
+- Each line's `primaryValue` is quoted in `core.primary` (divine). `core.rates.exalted` is exalted per divine.
+
+## Wealth: recorded stacks (Ctrl+C)
+
+GGG serves no PoE2 stash data. `character-window/get-stash-items?realm=poe2` answers "You don't have permission to access this area" even in a logged-in browser (checked 2026-12-19), and the official API lists stash access as PoE1-only.
+
+So Wealth counts what you copy. Press **Start recording** in Wealth, hover a stack in your stash in game and press **Ctrl+C**. The clipboard watcher (`ipc.ts`) reads the copied text, and `holdings.ts` sets that item's count from its `Stack Size` line. Copying the same stack again updates it, and the price popup shows "Recorded in Wealth". Only stacks are recorded, not single pieces of gear. **Stop recording** values what was recorded with poe.ninja and adds a point to the history.
+
+A browser extension that read public tabs from the trade site was used until 2026-12-20. It stopped working because PoE2 0.3 lists Merchant tabs on the trade site, not ordinary public stash tabs. Its source, with the `127.0.0.1:47121` bridge, is in `archive/sync-extension-2026-12-20.zip`.
+
+An earlier screen-reading stash scanner (calibration, digit OCR, F9 hotkey) was removed on 2026-12-19. Its source is in `archive/screen-scanner-2026-12-19.zip`.
+
+## Passive tree editor
+
+Open a build in the Builds tab and press **Passive tree**. It opens in its own resizable window.
+
+- Drag to pan, scroll to zoom, type in Search and press Enter to jump between matches.
+- Click a node to allocate the shortest path to it from what the build has; click an allocated node to refund it and anything that loses its connection.
+- **Passive points / Weapon set 1 / Weapon set 2** picks which points new nodes use (written as `weapon_set` in the file).
+- The ascendancy menu switches ascendancy; switching class clears the tree, since each class starts elsewhere.
+- Save keeps every untouched entry exactly as it was (notes, level ranges, order). Nodes the tree data doesn't know are kept too.
+- Tree data comes from Path of Building PoE2 (github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2, MIT), cached for a day in the app's data folder and used offline when GitHub can't be reached.
+## Maxroll import
+
+`planners.maxroll.gg/profiles/poe2/<id>` serves a planner's JSON. Each profile becomes its own .build, or only one profile if the link ends in `#<n>`.
+
+- **Passives:** the allocation history is replayed, including removes and weapon-set points (`{id, set}`, which become `weapon_set`). Maxroll's node numbers are mapped to .build ids such as `energy_shield15` using RePoE's export of the game's passive tree (`passive_skill_trees/Default.json`).
+- **Gems:** these already use the game's item paths.
+- **Gear:** slots follow the layout the game writes itself: `Flask1` at x 0/1, charms as `Trinket1` at x 2–4.
+- **Not carried over:** unique names (Maxroll stores only base and mods), attribute-node stat choices (the .build format has no field for them), and stat priorities.
+
+## Dev self-test
+
+`$env:POE_COMPANION_TAB='Economy'; $env:POE_COMPANION_SNAPSHOT='C:\path\shot.png'; npm start` renders the overlay on that tab, saves a screenshot, and quits.
+
+## Look
+
+The overlay is dressed in Path of Exile 2's own menu art and fonts, taken from the game
+install for personal use: `src/renderer/src/assets/game` (header band, panel frame, tabs,
+title bars, buttons, item tooltip headers, scrollbar, checkboxes) and
+`src/renderer/src/assets/fonts` (Fontin SmallCaps, Fontin). They were read from the game's
+`Bundles2` files and decoded from the 4K textures, then halved to 1080p size. The extraction
+tools and working files are kept outside the project, in `F:\poe2-assets`.

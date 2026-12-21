@@ -1,0 +1,283 @@
+// DPS simulator in the build editor. Path of Building's own engine works the numbers out in the
+// background (nothing of its interface shows); everything here is the companion's own UI, in
+// the game's styling, and every control is a button or list box so the controller reaches it.
+// The gear lives in <build>.sim.json beside the .build file. A build pasted from Path of Building
+// or PoB Redux can be used instead of this build and its gear.
+import { useEffect, useRef, useState } from 'react'
+import { unwrap } from '../lib'
+import { Empty, Notice } from './Ui'
+import type { SimFile, SimResult } from '../../../shared/types'
+
+const fmt = (n: number | undefined, d = 0) => (n === undefined || !Number.isFinite(n) ? '–' : n.toLocaleString(undefined, { maximumFractionDigits: d, minimumFractionDigits: d }))
+const range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i)
+
+/** The simulator's state for one build, shared by the gear (inventory) and the results. Calculates only while `live`. */
+export function useSim(file: string, hasAscendancy: boolean, live: boolean) {
+  const [sim, setSim] = useState<SimFile | null>(null)
+  const [res, setRes] = useState<SimResult | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const [classes, setClasses] = useState<string[]>([])
+  const runId = useRef(0)
+  const liveRef = useRef(live)
+  liveRef.current = live
+
+  async function run(s: SimFile | null = sim, mainSkill?: number) {
+    if (!s || !liveRef.current) return
+    if (!s.pob?.use && !hasAscendancy && !s.className) return setRes(null)
+    const id = ++runId.current
+    setBusy(true)
+    setErr(null)
+    try {
+      const r = unwrap(await window.poe.sim.run(file, mainSkill))
+      if (id === runId.current) setRes(r)
+    } catch (e) {
+      if (id === runId.current) setErr((e as Error).message)
+    } finally {
+      if (id === runId.current) setBusy(false)
+    }
+  }
+
+  useEffect(() => {
+    let live = true
+    window.poe.sim.read(file).then((r) => {
+      if (!live) return
+      const s = unwrap(r)
+      setSim(s)
+      void run(s)
+    }).catch((e) => setErr((e as Error).message))
+    if (!hasAscendancy) window.poe.sim.classes().then((r) => live && r.ok && setClasses(r.data))
+    return () => {
+      live = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [file])
+
+  async function save(next: SimFile, recalc = true) {
+    setSim(next)
+    try {
+      const s = unwrap(await window.poe.sim.write(file, next))
+      setSim(s)
+      if (recalc) void run(s)
+    } catch (e) {
+      setErr((e as Error).message)
+    }
+  }
+
+  const setItem = (slot: string, text: string) => {
+    if (!sim) return
+    const items = { ...sim.items }
+    if (text.trim()) items[slot] = text
+    else delete items[slot]
+    return save({ ...sim, items })
+  }
+
+  async function pasteItem(slot: string) {
+    const t = unwrap(await window.poe.sim.clipboard())
+    if (!/^(Item Class|Rarity):/m.test(t)) return setErr('Copy an item first: hover it in game and press Ctrl+C (or click the left stick), then Paste.')
+    await setItem(slot, t.trim())
+  }
+
+  async function importPob(text: string): Promise<boolean> {
+    try {
+      const s = unwrap(await window.poe.sim.importPob(file, text))
+      setSim(s)
+      void run(s)
+      return true
+    } catch (e) {
+      setErr((e as Error).message)
+      return false
+    }
+  }
+
+  // opening the results section calculates
+  useEffect(() => {
+    if (live && sim && !res) void run(sim)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live, sim === null])
+
+  return { file, hasAscendancy, sim, res, busy, err, setErr, classes, run, save, setItem, pasteItem, importPob }
+}
+
+export type SimApi = ReturnType<typeof useSim>
+
+export default function DpsSim({ api }: { api: SimApi }) {
+  const { file, hasAscendancy, sim, res, busy, err, classes, run, save } = api
+  void file
+  const [paste, setPaste] = useState('')
+  const [pasteOpen, setPasteOpen] = useState(false)
+  async function usePasted() {
+    if (await api.importPob(paste)) {
+      setPaste('')
+      setPasteOpen(false)
+    }
+  }
+
+  if (!sim) return err ? <Notice kind="error">{err}</Notice> : <Empty>Loading…</Empty>
+  const usingPob = Boolean(sim.pob?.use)
+  const needClass = !usingPob && !hasAscendancy && !sim.className
+  const st = res?.stats ?? {}
+  const dps = st.CombinedDPS ?? st.TotalDPS ?? 0
+  const activeSkills = (res?.skills ?? []).filter((s) => s.active)
+
+  return (
+    <div className="sim">
+      {/* where the build comes from */}
+      <div className="sim-source">
+        <button className={`btn small ${!usingPob ? 'primary' : ''}`} onClick={() => sim.pob && save({ ...sim, pob: { ...sim.pob, use: false }, mainSkill: undefined })}>
+          This build and its gear
+        </button>
+        {sim.pob && (
+          <button className={`btn small ${usingPob ? 'primary' : ''}`} onClick={() => save({ ...sim, pob: { ...sim.pob!, use: true }, mainSkill: undefined })} title="The build pasted from Path of Building or PoB Redux">
+            Pasted: {sim.pob.name}
+          </button>
+        )}
+        <button className="btn small" onClick={() => setPasteOpen((o) => !o)}>{sim.pob ? 'Paste another…' : 'Use a PoB / PoB Redux build…'}</button>
+        {sim.pob && (
+          <button className="btn small" onClick={() => save({ ...sim, pob: undefined, mainSkill: undefined })} title="Forget the pasted build">
+            Remove pasted
+          </button>
+        )}
+      </div>
+      {pasteOpen && (
+        <div className="sim-paste" data-pad-closable>
+          <div className="muted small">In Path of Building or PoB Redux, open the build and copy its build code (Import/Export → Generate → Copy). Paste it here.</div>
+          <textarea
+            className="input mono sim-paste-text"
+            rows={3}
+            value={paste}
+            placeholder="Build code or XML"
+            onChange={(e) => setPaste(e.target.value)}
+            onKeyDown={(e) => e.key === 'Escape' && setPasteOpen(false)}
+          />
+          <div className="row">
+            <button className="btn small" onClick={async () => setPaste(unwrap(await window.poe.sim.clipboard()))}>Paste from clipboard</button>
+            <span className="grow" />
+            <button className="btn small" onClick={() => setPasteOpen(false)}>Cancel</button>
+            <button className="btn small primary" disabled={!paste.trim()} onClick={usePasted}>Use this build</button>
+          </div>
+        </div>
+      )}
+
+      {/* settings (list boxes, so the controller changes them with left and right) */}
+      {!usingPob && (
+        <div className="sim-settings">
+          {!hasAscendancy && (
+            <label className="sim-field">
+              <span className="stat-label">Class</span>
+              <select className="input" value={sim.className ?? ''} onChange={(e) => save({ ...sim, className: e.target.value || undefined })}>
+                <option value="">Pick a class</option>
+                {classes.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </label>
+          )}
+          <label className="sim-field">
+            <span className="stat-label">Character level</span>
+            <select className="input" value={sim.level} onChange={(e) => save({ ...sim, level: Number(e.target.value) })}>
+              {range(1, 100).map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
+          </label>
+          <label className="sim-field">
+            <span className="stat-label">Skill gem level</span>
+            <select className="input" value={sim.gemLevel} onChange={(e) => save({ ...sim, gemLevel: Number(e.target.value) })}>
+              {range(1, 40).map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
+          </label>
+          <label className="sim-field">
+            <span className="stat-label">Gem quality</span>
+            <select className="input" value={sim.gemQuality} onChange={(e) => save({ ...sim, gemQuality: Number(e.target.value) })}>
+              {range(0, 30).map((n) => <option key={n} value={n}>{n}%</option>)}
+            </select>
+          </label>
+        </div>
+      )}
+
+      {err && <Notice kind="error">{err}</Notice>}
+      {needClass && <Notice kind="info">This build has no ascendancy. Pick its class to work out its numbers.</Notice>}
+
+      {/* results */}
+      {res && (
+        <div className={`sim-results ${busy ? 'busy' : ''}`}>
+          <div className="sim-head">
+            <div className="sim-dps">
+              <span className="sim-dps-num">{fmt(dps)}</span>
+              <span className="sim-dps-label">DPS</span>
+            </div>
+            <label className="sim-field grow">
+              <span className="stat-label">Main skill</span>
+              <select
+                className="input"
+                value={res.mainSkill}
+                onChange={(e) => {
+                  const i = Number(e.target.value)
+                  void save({ ...sim, mainSkill: i }, false)
+                  void run(sim, i)
+                }}
+              >
+                {activeSkills.map((s) => (
+                  <option key={s.index} value={s.index}>
+                    {s.label} — {s.problem ? 'no damage' : `${fmt(s.dps)} DPS`}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          {res.problem && <Notice kind="info">Path of Building: {res.problem}{/weapon/i.test(res.problem) ? '. Add a weapon below.' : ''}</Notice>}
+          <div className="sim-grid">
+            <SimGroup title="Offence" rows={[
+              ['Average hit', fmt(st.AverageHit ?? st.AverageDamage)],
+              ['Attack / cast rate', fmt(st.Speed, 2)],
+              ['Hit chance', st.HitChance !== undefined ? `${fmt(st.HitChance)}%` : '–'],
+              ['Crit chance', st.CritChance !== undefined ? `${fmt(st.CritChance, 1)}%` : '–'],
+              ['Crit multiplier', st.CritMultiplier !== undefined ? `${fmt(st.CritMultiplier * 100)}%` : '–'],
+              ['Damage over time', fmt(st.TotalDotDPS)]
+            ]} />
+            <SimGroup title="Defence" rows={[
+              ['Life', fmt(st.Life)],
+              ['Energy Shield', fmt(st.EnergyShield)],
+              ['Mana', fmt(st.Mana)],
+              ['Spirit', fmt(st.Spirit)],
+              ['Armour', fmt(st.Armour)],
+              ['Evasion', fmt(st.Evasion)],
+              ['Effective hit pool', fmt(st.TotalEHP)]
+            ]} />
+            <SimGroup title="Resistances" rows={[
+              [<span className="res-fire">Fire</span>, `${fmt(st.FireResist)}%`],
+              [<span className="res-cold">Cold</span>, `${fmt(st.ColdResist)}%`],
+              [<span className="res-light">Lightning</span>, `${fmt(st.LightningResist)}%`],
+              [<span className="res-chaos">Chaos</span>, `${fmt(st.ChaosResist)}%`],
+              ['Biggest physical hit', fmt(st.PhysicalMaximumHitTaken)],
+              ['Biggest fire hit', fmt(st.FireMaximumHitTaken)],
+              ['Biggest chaos hit', fmt(st.ChaosMaximumHitTaken)]
+            ]} />
+          </div>
+          {res.warnings.length > 0 && (
+            <ul className="sim-warn">
+              {res.warnings.map((w, i) => <li key={i}>{w}</li>)}
+            </ul>
+          )}
+          <div className="muted small sim-foot">
+            {res.className}{res.ascendancy ? ` · ${res.ascendancy}` : ''} · level {res.level} · worked out by Path of Building in {(res.ms / 1000).toFixed(1)} s
+          </div>
+        </div>
+      )}
+      {!res && busy && <Empty>Starting Path of Building… (a few seconds the first time)</Empty>}
+
+    </div>
+  )
+}
+
+function SimGroup({ title, rows }: { title: string; rows: [React.ReactNode, string][] }) {
+  return (
+    <div className="sim-group">
+      <div className="sim-sub">{title}</div>
+      {rows.map(([k, v], i) => (
+        <div key={i} className="stat-row">
+          <span className="stat-label">{k}</span>
+          <span className="stat-value">{v}</span>
+        </div>
+      ))}
+    </div>
+  )
+}
+

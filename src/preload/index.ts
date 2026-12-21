@@ -1,0 +1,140 @@
+import { contextBridge, ipcRenderer } from 'electron'
+import type { PoeApi, PoeEvent } from '../shared/types'
+
+const call =
+  (channel: string) =>
+  (...args: unknown[]) =>
+    ipcRenderer.invoke(channel, ...args)
+
+const EVENTS: PoeEvent[] = [
+  'update:status',
+  'builds:changed',
+  'filters:changed',
+  'overlay:shown',
+  'holdings:changed',
+  'builds:imported',
+  'game:state',
+  'game:whisper',
+  'session:changed',
+  'settings:changed',
+  'campaign:changed',
+  'price:item',
+  'stash:changed',
+  'pad:state',
+  'pad:status'
+]
+
+const api: PoeApi = {
+  update: { status: call('update:status'), check: call('update:check'), install: call('update:install') } as PoeApi['update'],
+  hide: call('overlay:hide') as PoeApi['hide'],
+  settings: {
+    get: call('settings:get'),
+    update: call('settings:update'),
+    setSession: call('settings:setSession'),
+    clearSession: call('settings:clearSession')
+  } as PoeApi['settings'],
+  builds: {
+    dir: call('builds:dir'),
+    list: call('builds:list'),
+    read: call('builds:read'),
+    write: call('builds:write'),
+    create: call('builds:create'),
+    remove: call('builds:remove'),
+    categories: call('builds:categories'),
+    setCategories: call('builds:setCategories'),
+    importUrl: call('builds:importUrl'),
+    importText: call('builds:importText'),
+    openFolder: call('builds:openFolder')
+  } as PoeApi['builds'],
+  sim: {
+    read: call('sim:read'),
+    write: call('sim:write'),
+    run: call('sim:run'),
+    importPob: call('sim:importPob'),
+    uniques: call('sim:uniques'),
+    classes: call('sim:classes'),
+    clipboard: call('sim:clipboard'),
+    bases: call('sim:bases'),
+    mods: call('sim:mods'),
+    checkItem: call('sim:checkItem'),
+    spirit: call('sim:spirit')
+  } as PoeApi['sim'],
+  filters: {
+    list: call('filters:list'),
+    read: call('filters:read'),
+    write: call('filters:write'),
+    reload: call('filters:reload'),
+    create: call('filters:create'),
+    remove: call('filters:remove'),
+    online: call('filters:online'),
+    readOnline: call('filters:readOnline'),
+    ladder: call('filters:ladder'),
+    getNeverSink: call('filters:getNeverSink'),
+    open: call('filters:open'),
+    openFolder: call('filters:openFolder'),
+    openUrl: call('filters:openUrl'),
+    bases: call('filters:bases'),
+    sounds: call('filters:sounds'),
+    sound: call('filters:sound'),
+    folders: call('filters:folders'),
+    setFolders: call('filters:setFolders')
+  } as PoeApi['filters'],
+  castles: { get: call('castles:get') } as PoeApi['castles'],
+  ninja: { leagues: call('ninja:leagues'), categories: call('ninja:categories'), category: call('ninja:category') } as PoeApi['ninja'],
+  tree: { layout: call('tree:layout'), open: call('tree:open') } as PoeApi['tree'],
+  gems: { data: call('gems:data') } as PoeApi['gems'],
+  holdings: {
+    list: call('holdings:list'),
+    remove: call('holdings:remove'),
+    clear: call('holdings:clear')
+  } as PoeApi['holdings'],
+  wealth: {
+    snapshot: call('wealth:snapshot'),
+    history: call('wealth:history'),
+    clearHistory: call('wealth:clearHistory')
+  } as PoeApi['wealth'],
+  game: {
+    state: call('game:state'),
+    whispers: call('game:whispers'),
+    clearWhispers: call('game:clearWhispers'),
+    characters: call('game:characters'),
+    setCharacter: call('game:setCharacter'),
+    copy: call('game:copy'),
+    dismissWhisper: call('game:dismissWhisper')
+  } as PoeApi['game'],
+  session: {
+    info: call('session:info'),
+    start: call('session:start'),
+    stop: call('session:stop'),
+    snapshot: call('session:snapshot'),
+    clear: call('session:clear')
+  } as PoeApi['session'],
+  campaign: { progress: call('campaign:progress'), toggle: call('campaign:toggle') } as PoeApi['campaign'],
+  price: {
+    current: call('price:current'),
+    lookup: call('price:lookup'),
+    openTrade: call('price:openTrade'),
+    quickTrade: call('price:quickTrade'),
+    filterAction: call('price:filterAction'),
+    test: call('price:test'),
+    waystoneMods: call('price:waystoneMods')
+  } as PoeApi['price'],
+  guide: { open: call('guide:open') } as PoeApi['guide'],
+  hud: { toggle: call('hud:toggle'), isOpen: call('hud:isOpen') } as PoeApi['hud'],
+  ui: { cursor: call('ui:cursor'), soundVolume: call('ui:soundVolume'), fit: call('ui:fit'), size: call('ui:size'), close: call('ui:close'), clickThrough: call('ui:clickThrough'), release: call('ui:release'), window: call('ui:window') } as PoeApi['ui'],
+  pad: { input: call('pad:input'), back: call('pad:back'), closeWindow: call('pad:closeWindow'), status: call('pad:status') } as PoeApi['pad'],
+  stash: {
+    layout: call('stash:layout'),
+    prefs: call('stash:prefs'),
+    setPrefs: call('stash:setPrefs'),
+    open: call('stash:open')
+  } as PoeApi['stash'],
+  on(event, cb) {
+    if (!EVENTS.includes(event)) throw new Error(`Unknown event ${event}`)
+    const listener = (_e: unknown, payload?: unknown) => cb(payload)
+    ipcRenderer.on(event, listener)
+    return () => ipcRenderer.removeListener(event, listener)
+  }
+}
+
+contextBridge.exposeInMainWorld('poe', api)
