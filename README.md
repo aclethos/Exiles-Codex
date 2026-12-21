@@ -2,6 +2,8 @@
 
 An all-in-one overlay for Path of Exile 2: build planner with passive tree and DPS simulator, item filter editor, poe.ninja prices, wealth tracking, campaign guide and War Map. It's styled to match the in-game panels and has **full Xbox controller support**: every screen and editor can be driven with a gamepad, the Guide button opens it, and a left stick click price-checks the item under your cursor in game.
 
+**[Read the wiki](https://github.com/aclethos/Exiles-Codex/wiki)** for every feature, with screenshots.
+
 ## Install
 
 Download **ExilesCodex-Setup-x.y.z.exe** from [Releases](https://github.com/aclethos/Exiles-Codex/releases/latest) and run it. The installer isn't code-signed, so Windows SmartScreen may warn about an unknown publisher: choose *More info → Run anyway*.
