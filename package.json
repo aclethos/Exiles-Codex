@@ -1,6 +1,6 @@
 {
   "name": "poe2-companion",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Exile's Codex: an all-in-one overlay for Path of Exile 2 with full Xbox controller support (builds, DPS sim, filters, economy, wealth and exchange tracking).",
   "author": "Exile's Codex",
@@ -23,13 +23,13 @@
     "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
     "typescript": "^7.1.2",
-    "vite": "^8.4.4"
+    "vite": "^8.4.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "dependencies": {
     "electron-updater": "^6.8.11",
-    "koffi": "^3.5.1",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "koffi": "^3.5.1"
   },
   "build": {
     "appId": "io.github.exilescodex",
@@ -69,6 +69,9 @@
         "repo": "Exiles-Codex",
         "releaseType": "release"
       }
+    ],
+    "electronLanguages": [
+      "en-US"
     ]
   }
 }

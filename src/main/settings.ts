@@ -26,6 +26,7 @@ function defaults(): StoredSettings {
     logPath: '',
     priceCheck: true,
     wealthCapture: false,
+    wealthQuiet: false,
     whisperAlerts: true,
     // Waystone mods that are rough on most builds; players edit this list on the Play tab.
     dangerMods: [...DEFAULT_DANGER],

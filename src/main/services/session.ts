@@ -64,7 +64,7 @@ export async function stop(): Promise<SessionInfo> {
   return info()
 }
 
-/** Value the stash now (from the last extension sync) and use it as the session's end point. */
+/** Value the stash now (from the stacks recorded in Wealth) and use it as the session's end point. */
 export async function takeSnapshot(): Promise<SessionInfo> {
   const snap = await snapshot()
   const s = load()

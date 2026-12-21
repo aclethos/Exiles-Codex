@@ -1595,3 +1595,6 @@ html.game-cursor.cur-pressed :active { cursor: var(--cur-down) !important; }
 .update-notes { max-height: 140px; overflow-y: auto; margin: 0; padding: 8px 10px; width: 100%; box-sizing: border-box; white-space: pre-wrap; font-family: var(--body, inherit); font-size: 12px; color: #c8c0aa; background: #0f0e0c; border: 1px solid #2c2a24; }
 .update-bar { width: 100%; height: 8px; background: #0f0e0c; border: 1px solid #2c2a24; }
 .update-bar > div { height: 100%; background: linear-gradient(#c8a35a, #8a6a2e); transition: width 0.2s; }
+
+/* Wealth → Record Stacks: no price popups while recording */
+.wealth-quiet { margin: 12px 0 2px; color: #d6d0bf; }

@@ -289,6 +289,7 @@ export interface Settings {
   logPath: string // game's logs\Client.txt; empty = find it automatically
   priceCheck: boolean // show the price popup when an item is copied with Ctrl+C in game
   wealthCapture: boolean // record copied stacks (Ctrl+C) into Wealth
+  wealthQuiet: boolean // while recording, Ctrl+C records stacks without opening the price popup
   whisperAlerts: boolean // pop up a card for trade whispers
   dangerMods: string[] // waystone mod text to warn about (case-insensitive, part of the line is enough)
   uiSounds: boolean // play the game's interface sounds on clicks and window opens

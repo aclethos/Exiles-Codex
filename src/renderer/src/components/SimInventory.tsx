@@ -151,7 +151,7 @@ export default function SimInventory({ api, slots, onNotes }: { api: SimApi; slo
                 <img src={planner} alt="Notes" />
               </button>
               <div className="inv-tools">
-                <button className="inv-tool" onClick={() => setCreateFor(p)} title={head ? `Edit this ${p.label.toLowerCase()}` : `Create a ${p.label.toLowerCase()}`}>
+                <button className="inv-tool" onClick={() => setCreateFor(p)} title={head ? `Edit this ${p.label.toLowerCase()}` : `Create ${/^[aeiou]/i.test(p.label) ? 'an' : 'a'} ${p.label.toLowerCase()}`}>
                   <img src={iconCraft} alt="Create" />
                 </button>
                 <button className="inv-tool" onClick={() => api.pasteItem(p.sim)} title="Paste the item you copied in game (Ctrl+C or the left stick)">

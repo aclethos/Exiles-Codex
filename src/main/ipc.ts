@@ -252,7 +252,7 @@ export function registerIpc(opts: IpcOptions): () => void {
     await copied(t).catch(() => null)
   }, 250)
   /** Item text copied in game: price it, record the stack when Record stacks is on, show the popup. */
-  async function copied(t: string): Promise<boolean> {
+  async function copied(t: string, test = false): Promise<boolean> {
     const item = await price.check(t)
     if (!item) return false
     if (settings.getSettings().wealthCapture && item.stack) {
@@ -263,6 +263,9 @@ export function registerIpc(opts: IpcOptions): () => void {
         emit('holdings:changed')
       }
     }
+    // Recording quietly: Ctrl+C only records, with no price popup (the sample-waystone test still shows it).
+    const s = settings.getSettings()
+    if (!test && s.wealthCapture && s.wealthQuiet) return true
     showPricePopup()
     return true
   }
@@ -278,7 +281,7 @@ export function registerIpc(opts: IpcOptions): () => void {
     return r
   })
   handle('price:test', async (t: string) => {
-    if (!(await copied(String(t)))) throw new Error('That is not item text copied from the game (it starts with "Item Class:")')
+    if (!(await copied(String(t), true))) throw new Error('That is not item text copied from the game (it starts with "Item Class:")')
   })
 
   handle('price:waystoneMods', () => waystoneMods())

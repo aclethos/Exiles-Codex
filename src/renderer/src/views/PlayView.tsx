@@ -121,7 +121,7 @@ function SessionSection() {
       right={
         c ? (
           <>
-            <button className="btn small" title="Value your stash now (uses the last extension sync)" onClick={() => run(window.poe.session.snapshot)}>Value stash</button>
+            <button className="btn small" title="Value your stash now, from the stacks recorded in Wealth" onClick={() => run(window.poe.session.snapshot)}>Value stash</button>
             <button className="btn small" onClick={() => run(window.poe.session.stop)}>End</button>
           </>
         ) : (
@@ -130,7 +130,7 @@ function SessionSection() {
       }
     >
       {err && <Notice kind="error">{err}</Notice>}
-      {c ? <SessionStats p={c} div={div} live /> : <p className="muted small">A session starts by itself when you enter a map, and ends after 45 minutes without a zone change. Sync your stash with the extension at the start and end to see profit per hour.</p>}
+      {c ? <SessionStats p={c} div={div} live /> : <p className="muted small">A session starts by itself when you enter a map, and ends after 45 minutes without a zone change. Record your stacks in Wealth at the start and end to see profit per hour.</p>}
       {!!info?.past.length && (
         <>
           <div className="row">

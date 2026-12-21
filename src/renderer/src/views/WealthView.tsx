@@ -60,7 +60,7 @@ export default function WealthView() {
             </li>
             <li>
               In game, open your stash and hover each stack you want counted (your currency tab, for example), then press <b>Ctrl+C</b>. The price popup
-              confirms what was recorded.
+              confirms what was recorded (unless popups are turned off below).
             </li>
             <li>
               Press <b>Stop recording</b>. What you recorded is valued and added to the history.
@@ -71,7 +71,21 @@ export default function WealthView() {
             like), not single pieces of gear.
           </p>
         </div>
-        {recording && <Notice kind="info">Recording: every stack you Ctrl+C in game is saved here.</Notice>}
+        <label className="row wealth-quiet">
+          <input
+            type="checkbox"
+            checked={Boolean(settings.data?.wealthQuiet)}
+            disabled={!settings.data}
+            onChange={async (e) => {
+              const r = await window.poe.settings.update({ wealthQuiet: e.target.checked })
+              if (r.ok) settings.setData(r.data)
+              else setMsg({ kind: 'error', text: r.error })
+            }}
+          />
+          <span>No price popups while recording</span>
+        </label>
+        <p className="muted small">Ctrl+C uses the same key as the price check. With this on, copying while recording only records the stack; the list below shows what was saved.</p>
+        {recording && <Notice kind="info">{settings.data?.wealthQuiet ? 'Recording quietly: every stack you Ctrl+C in game is saved here, with no price popup.' : 'Recording: every stack you Ctrl+C in game is saved here.'}</Notice>}
       </Section>
 
       <Holdings list={holdings.data ?? []} onError={(text) => setMsg({ kind: 'error', text })} />
