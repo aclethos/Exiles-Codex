@@ -1431,9 +1431,12 @@ html.game-cursor.cur-pressed :active { cursor: var(--cur-down) !important; }
 /* ---------- controller Start menu in the editors, drawn like the game's Game Menu ---------- */
 .em-backdrop { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.55); -webkit-app-region: no-drag; }
 .em { position: relative; width: 400px; background: var(--stone-bg); box-shadow: 0 10px 40px rgba(0, 0, 0, 0.85); }
-.em::after { content: ''; position: absolute; inset: 40px 0 0; pointer-events: none; border-style: solid; border-width: 70px 33px 24px; border-image: url('../assets/game/frame.png') 70 33 24 33 round; }
-.em-head { position: relative; z-index: 1; height: 52px; margin: 0 -1px; background: url('../assets/game/header.png') center / 100% 100% no-repeat; }
-.em-plaque { position: absolute; left: 30%; right: 30%; top: 31px; height: 17px; display: flex; align-items: center; justify-content: center; font-family: var(--head); font-size: 15px; color: #000; text-shadow: 0 0 6px rgba(255, 238, 190, 0.45); white-space: nowrap; }
+.em::after { content: ''; position: absolute; inset: 76px 0 0; pointer-events: none; border-style: solid; border-width: 70px 33px 24px; border-image: url('../assets/game/frame.png') 70 33 24 33 round; }
+/* the header has the body's stone border on all four sides (header-frame.png: the frame's bottom edge, mirrored for the top) */
+.em-head { position: relative; z-index: 1; flex: none; height: 78px; background: #0b0a08; }
+.em-head::before { content: ''; position: absolute; inset: 11px 24px; background: url('../assets/game/header.png') center / 100% 100% no-repeat; }
+.em-head::after { content: ''; position: absolute; inset: 0; pointer-events: none; border-style: solid; border-width: 39px 28px; border-image: url('../assets/game/header-frame.png') 56 33 / 39px 28px stretch; }
+.em-plaque { position: absolute; z-index: 1; left: 32%; right: 32%; top: 45px; height: 19px; display: flex; align-items: center; justify-content: center; font-family: var(--head); font-size: 15px; color: #000; text-shadow: 0 0 6px rgba(255, 238, 190, 0.45); white-space: nowrap; }
 .em-body { position: relative; z-index: 2; display: flex; flex-direction: column; gap: 8px; padding: 34px 48px 14px; }
 .em-btn { height: 36px; font-size: 16px; letter-spacing: 0.04em; }
 .em-gap { height: 8px; }
@@ -1600,3 +1603,7 @@ html.game-cursor.cur-pressed :active { cursor: var(--cur-down) !important; }
 .wealth-quiet { margin: 12px 0 2px; color: #d6d0bf; }
 
 .about-note { margin: 18px 2px 6px; text-align: center; }
+
+.update-prompt { gap: 12px; }
+.update-prompt .update-notes { max-height: 260px; }
+.update-choices { width: 100%; justify-content: center; gap: 10px; margin-top: 4px; }

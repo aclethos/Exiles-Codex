@@ -14,6 +14,7 @@ import GuideOverlay from './float/GuideOverlay'
 import StashOverlay from './float/StashOverlay'
 import WhisperCards from './float/WhisperCards'
 import CampaignHud from './float/CampaignHud'
+import UpdatePrompt from './components/UpdatePrompt'
 import { usePadConnected } from './pad'
 import padLb from './assets/game/pad/lb.png'
 import padRb from './assets/game/pad/rb.png'
@@ -85,6 +86,7 @@ function Overlay() {
           <View />
         </main>
       </div>
+      <UpdatePrompt />
     </div>
   )
 }

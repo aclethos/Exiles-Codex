@@ -17,7 +17,7 @@ After that the app updates itself: **Settings → Updates → Check for updates 
 3. Commit, push, then attach all three files to a new release tagged `v<version>`:
    `gh release create v<version> dist/ExilesCodex-Setup-<version>.exe dist/ExilesCodex-Setup-<version>.exe.blockmap dist/latest.yml`
 
-Installed copies see the new release under Settings → Updates.
+Installed copies are offered the new release when they start, and can also find it under Settings → Updates.
 
 ## License
 
