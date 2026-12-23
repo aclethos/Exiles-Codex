@@ -133,7 +133,7 @@ end
 
 function handlers.loadXml(req)
   loadXml(req.xml, req.name)
-  local res = handlers.scan(tonumber(req.mainSkill) or tonumber(build.mainSocketGroup))
+  local res = handlers.scan(tonumber(req.mainSkill) or tonumber(build.mainSocketGroup), req.buffs)
   res.warnings = {}
   return res
 end
@@ -147,7 +147,7 @@ end
 
 local OUTPUT_KEYS = {
   "TotalDPS", "CombinedDPS", "FullDPS", "AverageHit", "AverageDamage", "Speed", "HitChance", "CritChance", "CritMultiplier",
-  "TotalDot", "BleedDPS", "IgniteDPS", "PoisonDPS", "TotalDotDPS", "WithBleedDPS", "WithIgniteDPS", "WithPoisonDPS",
+  "TotalDot", "BleedDPS", "IgniteDPS", "PoisonDPS", "TotalPoisonDPS", "TotalIgniteDPS", "TotalBleedDPS", "TotalDotDPS", "WithBleedDPS", "WithIgniteDPS", "WithPoisonDPS",
   "Life", "Mana", "EnergyShield", "Spirit", "Ward", "Armour", "Evasion",
   "FireResist", "ColdResist", "LightningResist", "ChaosResist",
   "TotalEHP", "PhysicalMaximumHitTaken", "FireMaximumHitTaken", "ColdMaximumHitTaken", "LightningMaximumHitTaken", "ChaosMaximumHitTaken",
@@ -288,35 +288,127 @@ function handlers.simulate(req)
     frame()
     res = handlers.stats()
   else
-    res = handlers.scan(tonumber(req.mainSkill))
+    res = handlers.scan(tonumber(req.mainSkill), req.buffs)
   end
   res.warnings = warnings
   return res
 end
 
+-- Buff skills (Charged Staff, marks, heralds…): which there are, and which charges each one needs.
+local CHARGES = { Power = "usePowerCharges", Frenzy = "useFrenzyCharges", Endurance = "useEnduranceCharges" }
+local function chargesIn(v, found, depth)
+  if type(v) == "string" then
+    if v == "TotalCharges" then for c in pairs(CHARGES) do found[c] = true end end
+    for c in pairs(CHARGES) do if v:find(c .. "Charge", 1, true) then found[c] = true end end
+  elseif type(v) == "table" and depth < 6 then
+    for _, x in pairs(v) do chargesIn(x, found, depth + 1) end
+  end
+end
+local function buffSkills(groups)
+  local index, byName, list = {}, {}, {}
+  for i, g in ipairs(groups) do index[g] = i end
+  local env = build.calcsTab.mainEnv
+  for _, s in ipairs(env and env.player.activeSkillList or {}) do
+    local i = s.socketGroup and index[s.socketGroup]
+    local ge = s.activeEffect and s.activeEffect.grantedEffect
+    if i and ge and s.buffList and s.buffList[1] then
+      local b = byName[ge.name]
+      if not b then
+        b = { name = ge.name, groups = {}, charges = {} }
+        byName[ge.name] = b
+        list[#list + 1] = b
+      end
+      b.groups[i] = true
+      for _, buff in ipairs(s.buffList) do
+        chargesIn(buff.cond, b.charges, 0)
+        for _, mod in ipairs(buff.modList or {}) do for _, tag in ipairs(mod) do chargesIn(tag, b.charges, 0) end end
+      end
+    end
+  end
+  return list
+end
+
 -- Work out every skill's damage, then settle on the asked-for main skill (or the strongest).
-function handlers.scan(want)
-  -- skills granted by items and the ascendancy join the list on the first calculation
-  build.buildFlag = true
-  frame()
+-- wanted = { [buff skill's name] = true/false }: the player's ticks. A buff they never touched counts
+-- when Path of Building would count it: not switched off, and not waiting for charges.
+function handlers.scan(want, wanted)
+  wanted = type(wanted) == "table" and wanted or {}
   local groups = build.skillsTab.socketGroupList
-  local per, why, best, bestDps = {}, {}, 1, -1
-  for i = 1, #groups do
-    build.mainSocketGroup = i
+  local input = build.configTab.input
+  local function recalc()
     build.buildFlag = true
     frame()
     local o = build.calcsTab.mainOutput or {}
-    local dps = tonumber(o.CombinedDPS) or tonumber(o.TotalDPS) or 0
+    return tonumber(o.CombinedDPS) or tonumber(o.TotalDPS) or 0, tonumber(o.TotalDotDPS) or 0
+  end
+  -- skills granted by items and the ascendancy join the list on the first calculation
+  recalc()
+  local wasOn, hadCharges = {}, {}
+  for i, g in ipairs(groups) do wasOn[i] = g.enabled ~= false; g.enabled = true end
+  for c, var in pairs(CHARGES) do hadCharges[c] = input[var] or false end
+  recalc()
+  local buffs = buffSkills(groups)
+  for _, b in ipairs(buffs) do
+    b.on = true
+    for i in pairs(b.groups) do b.on = b.on and wasOn[i] end
+    for c in pairs(b.charges) do b.on = b.on and hadCharges[c] end
+    if type(wanted[b.name]) == "boolean" then b.on = wanted[b.name] end
+  end
+  -- main: this skill is worked out, so it's never switched off. charge: a buff whose charges are on whatever its tick.
+  local function apply(main, charge)
+    for i, g in ipairs(groups) do g.enabled = wasOn[i] or i == main end
+    local on = {}
+    for c, had in pairs(hadCharges) do on[c] = had end
+    for _, b in ipairs(buffs) do
+      for i in pairs(b.groups) do groups[i].enabled = b.on or i == main end
+      if b.on or b == charge then for c in pairs(b.charges) do on[c] = true end end
+    end
+    local changed = false
+    for c, var in pairs(CHARGES) do
+      if (input[var] or false) ~= on[c] then input[var] = on[c] or nil; changed = true end
+    end
+    if changed then build.configTab:BuildModList() end
+  end
+
+  local per, why, best, bestDps = {}, {}, 1, -1
+  for i = 1, #groups do
+    build.mainSocketGroup = i
+    apply(i)
+    local dps = recalc()
     per[i] = dps
     local ms = build.calcsTab.mainEnv and build.calcsTab.mainEnv.player.mainSkill
     why[i] = ms and ms.disableReason or nil
     if dps > bestDps then best, bestDps = i, dps end
   end
-  build.mainSocketGroup = (want and want >= 1 and want <= #groups) and want or best
-  build.buildFlag = true
-  frame()
+  local main = (want and want >= 1 and want <= #groups) and want or best
+  build.mainSocketGroup = main
+
+  -- offer the buffs that change this skill's damage: compare it with each one on and off
+  local offer = {}
+  for _, b in ipairs(buffs) do
+    if not b.groups[main] then
+      local tick = b.on
+      b.on = true
+      apply(main, b)
+      local d1, t1 = recalc()
+      b.on = false
+      apply(main, b)
+      local d0, t0 = recalc()
+      b.on = tick
+      if math.abs(d1 - d0) + math.abs(t1 - t0) > 0.5 then
+        local names = {}
+        for _, c in ipairs({ "Power", "Frenzy", "Endurance" }) do if b.charges[c] then names[#names + 1] = c end end
+        offer[#offer + 1] = { name = b.name, on = tick, charges = names }
+      end
+    end
+  end
+  table.sort(offer, function(a, b) return a.name < b.name end)
+
+  apply(main)
+  recalc()
   local res = handlers.stats()
-  for i, sk in ipairs(res.skills) do sk.dps = per[i]; sk.problem = why[i] end
+  for i, sk in ipairs(res.skills) do sk.dps = per[i]; sk.problem = why[i]; sk.enabled = wasOn[i] end
+  res.buffs = offer
   return res
 end
 

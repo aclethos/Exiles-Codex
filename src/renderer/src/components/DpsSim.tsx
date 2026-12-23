@@ -53,6 +53,14 @@ export function useSim(file: string, hasAscendancy: boolean, live: boolean) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [file])
 
+  /** Read the gear again after something else changed the files (Quick gear, Quick skills). */
+  async function reload() {
+    const r = await window.poe.sim.read(file)
+    if (!r.ok) return setErr(r.error)
+    setSim(r.data)
+    void run(r.data)
+  }
+
   async function save(next: SimFile, recalc = true) {
     setSim(next)
     try {
@@ -96,7 +104,7 @@ export function useSim(file: string, hasAscendancy: boolean, live: boolean) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [live, sim === null])
 
-  return { file, hasAscendancy, sim, res, busy, err, setErr, classes, run, save, setItem, pasteItem, importPob }
+  return { file, hasAscendancy, sim, res, busy, err, setErr, classes, run, reload, save, setItem, pasteItem, importPob }
 }
 
 export type SimApi = ReturnType<typeof useSim>
@@ -203,6 +211,12 @@ export default function DpsSim({ api }: { api: SimApi }) {
               <span className="sim-dps-num">{fmt(dps)}</span>
               <span className="sim-dps-label">DPS</span>
             </div>
+            {(st.TotalDotDPS ?? 0) >= 0.5 && (
+              <div className="sim-dps" title="Damage over time: poison, ignite, bleed and the like">
+                <span className="sim-dps-num">{fmt(st.TotalDotDPS)}</span>
+                <span className="sim-dps-label">DOT DPS</span>
+              </div>
+            )}
             <label className="sim-field grow">
               <span className="stat-label">Main skill</span>
               <select
@@ -222,6 +236,21 @@ export default function DpsSim({ api }: { api: SimApi }) {
               </select>
             </label>
           </div>
+          {(res.buffs?.length ?? 0) > 0 && (
+            <div className="sim-buffs">
+              {res.buffs!.map((b) => (
+                <label key={b.name} title={b.charges.length ? `Counts the buff as always up, with your maximum ${b.charges.join(', ')} Charges` : 'Counts the buff as always up'}>
+                  <input
+                    type="checkbox"
+                    checked={sim.buffs?.[b.name] ?? b.on}
+                    onChange={(e) => void save({ ...sim, mainSkill: res.mainSkill, buffs: { ...sim.buffs, [b.name]: e.target.checked } })}
+                  />
+                  Use {b.name}
+                  {b.charges.length > 0 && <span className="muted small">max {b.charges.join(' + ')} Charges</span>}
+                </label>
+              ))}
+            </div>
+          )}
           {res.problem && <Notice kind="info">Path of Building: {res.problem}{/weapon/i.test(res.problem) ? '. Add a weapon below.' : ''}</Notice>}
           <div className="sim-grid">
             <SimGroup title="Offence" rows={[
@@ -229,9 +258,10 @@ export default function DpsSim({ api }: { api: SimApi }) {
               ['Attack / cast rate', fmt(st.Speed, 2)],
               ['Hit chance', st.HitChance !== undefined ? `${fmt(st.HitChance)}%` : '–'],
               ['Crit chance', st.CritChance !== undefined ? `${fmt(st.CritChance, 1)}%` : '–'],
-              ['Crit multiplier', st.CritMultiplier !== undefined ? `${fmt(st.CritMultiplier * 100)}%` : '–'],
-              ['Damage over time', fmt(st.TotalDotDPS)]
-            ]} />
+              ['Crit multiplier', st.CritMultiplier !== undefined ? `${fmt(st.CritMultiplier * 100)}%` : '–']
+            ]}>
+              <DotRows st={st} />
+            </SimGroup>
             <SimGroup title="Defence" rows={[
               ['Life', fmt(st.Life)],
               ['Energy Shield', fmt(st.EnergyShield)],
@@ -267,7 +297,37 @@ export default function DpsSim({ api }: { api: SimApi }) {
   )
 }
 
-function SimGroup({ title, rows }: { title: string; rows: [React.ReactNode, string][] }) {
+/** Damage over time, with an arrow that opens what it's made of. */
+function DotRows({ st }: { st: Record<string, number | undefined> }) {
+  const [open, setOpen] = useState(true)
+  // every stack together, as the total counts them
+  const parts: [string, number][] = [
+    ['Poison', st.TotalPoisonDPS ?? st.PoisonDPS ?? 0],
+    ['Ignite', st.TotalIgniteDPS ?? st.IgniteDPS ?? 0],
+    ['Bleed', st.TotalBleedDPS ?? st.BleedDPS ?? 0]
+  ]
+  // the skill's own damage over time, burning or caustic ground, decay…
+  const other = (st.TotalDotDPS ?? 0) - parts.reduce((n, [, v]) => n + v, 0)
+  if (other >= 0.5) parts.push(['Other', other])
+  return (
+    <>
+      <button className={`stat-row sim-dot${open ? ' open' : ''}`} aria-expanded={open} title={open ? 'Hide poison, ignite and bleed' : 'Show poison, ignite and bleed'} onClick={() => setOpen(!open)}>
+        <span className="caret" />
+        <span className="stat-label">Damage over time</span>
+        <span className="stat-value">{fmt(st.TotalDotDPS)}</span>
+      </button>
+      {open &&
+        parts.map(([k, v]) => (
+          <div key={k} className="stat-row sim-dot-part">
+            <span className="stat-label">{k}</span>
+            <span className="stat-value">{v ? fmt(v) : '–'}</span>
+          </div>
+        ))}
+    </>
+  )
+}
+
+function SimGroup({ title, rows, children }: { title: string; rows: [React.ReactNode, string][]; children?: React.ReactNode }) {
   return (
     <div className="sim-group">
       <div className="sim-sub">{title}</div>
@@ -277,6 +337,7 @@ function SimGroup({ title, rows }: { title: string; rows: [React.ReactNode, stri
           <span className="stat-value">{v}</span>
         </div>
       ))}
+      {children}
     </div>
   )
 }

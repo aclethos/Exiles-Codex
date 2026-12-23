@@ -70,6 +70,7 @@ Every overwrite or delete first copies the old file to `%APPDATA%\exiles-codex\b
 |---|---|
 | Overlay shell (window, hotkey, tray, PoE-styled UI) | Working |
 | Build planner: list, edit details, skills and supports, passives, raw JSON, live reload from disk | Working |
+| Quick skills / Quick gear: copy your gems or gear in game, one after another (Ctrl+C, or the left stick), straight into a build. Skill gems must be in your inventory to copy their support gems | Working (tested with a controller in the real game, 2026-12-23) |
 | Build import: Maxroll planner and guide links (one .build per profile: Campaign, Maps, Endgame…), pasted JSON, direct `.build` URLs, dropped `.build` files, optional auto-import from Downloads | Working, tested on 3 live Maxroll guides |
 | Build import: Mobalytics links | Working: one .build per stage, from Mobalytics' public build API (the one its Download button uses; approach credited to PoB Redux) |
 | Passive tree editor | Working: Builds → open a build → **Passive tree**. Pan, zoom, search, click to allocate (shortest path) or refund, weapon set 1/2 points, ascendancy switcher, Save/Revert/Undo. Layout and stat text from Path of Building PoE2's tree data (MIT) |

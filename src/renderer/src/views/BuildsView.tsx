@@ -507,6 +507,7 @@ function DeleteBuild({ file, icon, onDone, onError }: { file: string; icon?: boo
 function BuildEditor({ file, onBack }: { file: string; onBack: () => void }) {
   const [build, setBuild] = useState<BuildFile | null>(null)
   const [raw, setRaw] = useState<string | null>(null)
+  const [rev, setRev] = useState(0) // Quick skills / gear changed the saved files
   const [dirty, setDirty] = useState(false)
   const [msg, setMsg] = useState<Msg>(null)
   const [editing, setEditing] = useState({ details: false, skills: false, gear: false })
@@ -515,6 +516,8 @@ function BuildEditor({ file, onBack }: { file: string; onBack: () => void }) {
   const [skillsOpen, setSkillsOpen] = useState(() => localStorage.getItem('builds.skillsOpen') !== '0')
   useEffect(() => localStorage.setItem('builds.skillsOpen', skillsOpen ? '1' : '0'), [skillsOpen])
   const simApi = useSim(file, Boolean(build?.ascendancy), sim && !dirty)
+  const simRef = useRef(simApi)
+  simRef.current = simApi
   // Spirit the saved build needs, from Path of Building (again after each save, or gear change)
   const [spirit, setSpirit] = useState<SpiritView>({ state: 'loading' })
   const gearKey = JSON.stringify(simApi.sim?.items ?? {}) + (simApi.sim?.gemLevel ?? '') + (simApi.sim?.level ?? '')
@@ -530,7 +533,7 @@ function BuildEditor({ file, onBack }: { file: string; onBack: () => void }) {
       live = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [file, dirty, raw, gearKey, build === null])
+  }, [file, dirty, raw, gearKey, build === null, rev])
   const gems = useLoad(() => window.poe.gems.data())
   // Class groups start collapsed; which ones are open is remembered.
   const [open, setOpen] = useState<Set<string>>(() => new Set(JSON.parse(localStorage.getItem('builds.openClasses') ?? '[]') as string[]))
@@ -563,6 +566,32 @@ function BuildEditor({ file, onBack }: { file: string; onBack: () => void }) {
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [file])
+
+  useEffect(
+    () =>
+      window.poe.on('quick:done', (p) => {
+        const d = p as { file: string; text: string }
+        if (d.file !== file) return
+        if (!dirtyRef.current) void load()
+        void simRef.current.reload()
+        setRev((n) => n + 1)
+        setMsg({ kind: 'info', text: d.text })
+        showMsg()
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [file]
+  )
+  // the message is at the top of the editor; the buttons are further down
+  const showMsg = () => setTimeout(() => document.querySelector('.panel-body .notice')?.scrollIntoView({ block: 'center' }), 50)
+  const quick = async (kind: 'skills' | 'gear') => {
+    if (dirty || raw !== null) {
+      setMsg({ kind: 'error', text: `Save or revert your changes first, then press Quick ${kind}.` })
+      return showMsg()
+    }
+    const r = await window.poe.quick.start(kind, file)
+    setMsg(r.ok ? null : { kind: 'error', text: r.error })
+    if (!r.ok) showMsg()
+  }
 
   if (!build) return msg ? <Notice kind="error">{msg.text}</Notice> : null
 
@@ -619,12 +648,21 @@ function BuildEditor({ file, onBack }: { file: string; onBack: () => void }) {
             <Details build={build} edit={editing.details} gems={gems.data} patch={patch} />
           </Section>
 
-          <Section title="Skills" right={editBtn('skills')} open={skillsOpen} onToggle={() => setSkillsOpen((v) => !v)}>
+          <Section
+            title="Skills"
+            right={
+              <>
+                <span className="qc-need qc-beside">Your skill gems must be in your inventory to copy their support gems.</span>
+                <button className="btn tiny" title="Copy your gems in game, one after another, straight into this build" onClick={() => quick('skills')}>Quick skills</button>
+                {editBtn('skills')}
+              </>
+            }
+            open={skillsOpen} onToggle={() => setSkillsOpen((v) => !v)}>
             {gems.error && <Notice kind="error">Gem list: {gems.error}</Notice>}
             <Skills skills={build.skills ?? []} edit={editing.skills} gems={gems.data} onChange={(skills) => patch({ skills })} spirit={dirty ? { state: 'stale' } : spirit} />
           </Section>
 
-          <Section title="Gear">
+          <Section title="Gear" right={<button className="btn tiny" title="Copy your gear in game, one piece after another, straight into this build" onClick={() => quick('gear')}>Quick gear</button>}>
             <SimInventory api={simApi} slots={build.inventory_slots ?? []} onNotes={(inventory_slots) => patch({ inventory_slots })} />
           </Section>
 

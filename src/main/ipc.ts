@@ -6,11 +6,13 @@ import * as campaign from './services/campaign'
 import * as price from './services/priceCheck'
 import * as stash from './services/stashLayout'
 import { waystoneMods } from './services/waystoneMods'
-import { campaignHudOpen, dismissWhisper, openGuide, openStash, showPricePopup, toggleCampaignHud, whisperCard } from './floating'
+import { campaignHudOpen, dismissWhisper, hideQuick, openGuide, openStash, showPricePopup, showQuick, toggleCampaignHud, whisperCard } from './floating'
 import { giveBackFocus } from './gameFocus'
-import type { FilterQuickAction, StashOverlayPrefs } from '../shared/types'
+import type { FilterQuickAction, QuickKind, StashOverlayPrefs } from '../shared/types'
 import * as settings from './settings'
-import { clipboardSeq, gameInFront } from './padCopy'
+import { clipboardSeq, copiedByPad, copiedText, gameInFront } from './padCopy'
+import { afterRelease, isPadMode } from './gamepad'
+import { addQuick, cancelQuick, finishQuick, quickState, splitQuick, startQuick } from './services/quickCopy'
 import { crashLogFile, crashLogStatus, logProblem } from './crashLog'
 import * as builds from './services/builds'
 import * as importer from './services/buildImport'
@@ -52,6 +54,7 @@ function handle(channel: string, fn: Handler): void {
 export interface IpcOptions {
   win: () => BrowserWindow | null
   hide: () => void
+  show: (tab?: string, viaPad?: boolean) => void
   onSettings: () => void
   openTree: (file: string) => void
   openFilter: (file: string, online: boolean) => void
@@ -255,10 +258,17 @@ export function registerIpc(opts: IpcOptions): () => void {
     if (seq === lastSeq || seq < 0) return
     lastSeq = seq
     const s = settings.getSettings()
-    if ((!s.priceCheck && !s.wealthCapture) || !gameInFront()) return
+    if ((!s.priceCheck && !s.wealthCapture && !quickState()) || !gameInFront()) return
     reading = true
-    const t = await Promise.resolve(clipboard.readText()).finally(() => (reading = false))
+    const t = await copiedText().finally(() => (reading = false))
     if (!price.ITEM_TEXT.test(t)) return
+    if (quickState()) {
+      // Quick skills / Quick gear is on: the item goes into the build. No price, nothing recorded.
+      copiedByPad()
+      await addQuick(t)
+      emit('quick:changed', quickState())
+      return
+    }
     await copied(t).catch(() => null)
   }, 250)
   /** Item text copied in game: price it, record the stack when Record stacks is on, show the popup. */
@@ -292,6 +302,36 @@ export function registerIpc(opts: IpcOptions): () => void {
   })
   handle('price:test', async (t: string) => {
     if (!(await copied(String(t), true))) throw new Error('That is not item text copied from the game (it starts with "Item Class:")')
+  })
+
+  // ---- Quick skills / Quick gear: copied items go into a build until Done ----
+  handle('quick:start', (kind: QuickKind, file: string) => {
+    startQuick(kind, String(file))
+    emit('quick:changed', quickState())
+    const w = opts.win()
+    w?.setOpacity(0)
+    afterRelease(() => {
+      opts.hide()
+      w?.setOpacity(1)
+      showQuick()
+    })
+  })
+  handle('quick:state', () => quickState())
+  handle('quick:split', () => {
+    splitQuick()
+    emit('quick:changed', quickState())
+  })
+  handle('quick:done', async () => {
+    const r = await finishQuick()
+    // the panel first: with the Quick window gone, Windows would hand focus to the game
+    opts.show('Builds', isPadMode())
+    hideQuick()
+    if (r) emit('quick:done', r)
+  })
+  handle('quick:cancel', () => {
+    cancelQuick()
+    opts.show('Builds', isPadMode())
+    hideQuick()
   })
 
   handle('price:waystoneMods', () => waystoneMods())

@@ -261,8 +261,9 @@ body {
 }
 .input::placeholder { color: #6f6858; }
 .input:focus { filter: brightness(1.18); }
-/* search boxes carry the game's magnifier */
-.input[placeholder^='Search' i] { padding-left: 26px; background: url('../assets/game/icon-search.png') 2px center / 18px 18px no-repeat, url('../assets/game/input-mid.png') center / auto 100% repeat-x, #070707; }
+/* search boxes carry the game's magnifier while empty; it goes once there's text. (.input twice, so a
+   box's own padding, like the gem pickers', can't slide the hint over the icon.) */
+.input.input[placeholder^='Search' i]:placeholder-shown { padding-left: 26px; background: url('../assets/game/icon-search.png') 2px center / 18px 18px no-repeat, url('../assets/game/input-mid.png') center / auto 100% repeat-x, #070707; }
 /* dropdowns: the same box with the game's down arrow */
 select.input { appearance: none; padding-right: 24px; background: url('../assets/game/caret.png') right 2px center / 16px auto no-repeat, url('../assets/game/input-mid.png') center / auto 100% repeat-x, #070707; }
 textarea.input { background: #070707; }
@@ -1463,11 +1464,18 @@ html.game-cursor.cur-pressed :active { cursor: var(--cur-down) !important; }
 .sim-results { display: flex; flex-direction: column; gap: 8px; transition: opacity 0.15s; }
 .sim-results.busy { opacity: 0.55; }
 .sim-head { display: flex; gap: 14px; align-items: flex-end; }
+.sim-buffs { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 8px 0 2px; }
+.sim-buffs label { display: inline-flex; align-items: center; gap: 6px; cursor: var(--cur-hover, pointer); }
 .sim-dps { display: flex; flex-direction: column; align-items: center; min-width: 140px; padding: 6px 12px 4px; background: radial-gradient(ellipse at center, rgba(60, 40, 18, 0.55), rgba(0, 0, 0, 0.35)); border: 1px solid var(--trim, #5a4a32); }
 .sim-dps-num { font-family: var(--head); font-size: 26px; color: var(--gold-hi, #f0d28c); line-height: 1.1; }
 .sim-dps-label { font-family: var(--head); font-size: 12px; letter-spacing: 0.12em; color: #a89a80; }
 .sim-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px 16px; }
 .sim-group .stat-row { padding: 2px 0; }
+/* Damage over time: the arrow on its left opens the indented rows under it */
+.sim-group .sim-dot { width: 100%; align-items: center; gap: 6px; font: inherit; color: inherit; text-align: left; background: none; border: none; cursor: var(--cur-hover, pointer); }
+.sim-dot .stat-value { margin-left: auto; }
+.sim-dot:hover .stat-label { color: #fff; }
+.sim-group .sim-dot-part { padding-left: 32px; }
 .sim-sub { font-family: var(--head); color: #c8a35a; font-size: 14px; border-bottom: 1px solid rgba(180, 143, 85, 0.25); margin-bottom: 4px; padding-bottom: 2px; }
 .sim-warn { margin: 0; padding-left: 18px; color: #c9a36b; font-size: 12px; }
 .sim-foot { text-align: right; }
@@ -1607,3 +1615,30 @@ html.game-cursor.cur-pressed :active { cursor: var(--cur-down) !important; }
 .update-prompt { gap: 12px; }
 .update-prompt .update-notes { max-height: 260px; }
 .update-choices { width: 100%; justify-content: center; gap: 10px; margin-top: 4px; }
+
+/* ---------- Quick skills / Quick gear: the small window over the game ---------- */
+.qc { width: 100%; max-width: none; max-height: none; box-shadow: none; }
+.qc .em-head { -webkit-app-region: drag; }
+.qc .gd-close { -webkit-app-region: no-drag; }
+.qc .gd-body { align-items: stretch; padding: 26px 36px 26px; overflow: visible; }
+.qc-build { text-align: center; font-family: var(--head); font-size: 16px; color: var(--bright); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qc-how { margin: 0; padding-left: 20px; line-height: 1.75; font-size: 14px; color: var(--text); }
+.qc-how kbd { padding: 1px 6px; font: inherit; font-size: 12px; color: var(--bright); background: #0d0a07; border: 1px solid var(--trim-hi); white-space: nowrap; }
+.qc-key { height: 22px; vertical-align: middle; }
+.qc-note { text-align: center; font-size: 12px; color: #a89a80; }
+.qc-list { max-height: 210px; }
+.qc-skill { display: flex; align-items: center; gap: 8px; padding: 4px 6px; background: rgba(0, 0, 0, 0.3); border: 1px solid #2f271c; }
+.qc-name { font-family: var(--head); font-size: 14px; color: var(--bright); }
+.qc-sups { display: flex; align-items: center; gap: 4px; min-height: 22px; }
+.qc-gem { flex: none; display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; font-size: 11px; background: #000 center / 100% 100% no-repeat; border: 1px solid #6b5330; }
+.qc-sups .qc-gem { width: 22px; height: 22px; }
+.qc-gem.c-r { border-color: #b0503f; } .qc-gem.c-g { border-color: #5f9a4c; } .qc-gem.c-b { border-color: #5577b8; }
+.qc-msg { text-align: center; font-size: 13px; }
+.qc-split { align-self: center; }
+.qc-done { align-self: center; min-width: 150px; height: 34px; font-size: 16px; }
+.qc-ask { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; font-size: 13px; }
+.qc-ask > span { flex: 1 1 100%; text-align: center; color: #e0b070; }
+.qc .em-hints { gap: 14px; padding: 4px 0 0; font-size: 13px; white-space: nowrap; }
+.qc .em-hints img { width: 24px; height: 24px; }
+.qc-need { text-align: center; font-size: 13px; color: #e0b070; }
+.qc-beside { flex: 1; text-align: left; line-height: 1.3; }

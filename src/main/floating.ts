@@ -4,7 +4,7 @@ import { BrowserWindow, ipcMain, screen } from 'electron'
 import { readJson, writeJson } from './store'
 import { getSettings } from './settings'
 import type { TradeWhisper } from '../shared/types'
-import { giveBackFocus } from './gameFocus'
+import { giveBackFocus, takeFocus, takingFocus } from './gameFocus'
 import { copiedByPad } from './padCopy'
 import { setPadMode } from './gamepad'
 
@@ -42,7 +42,7 @@ const alive = (name: string) => {
 /** Windows the player moves and sizes keep their place between runs. */
 function remember(name: string, w: BrowserWindow): void {
   const save = () => {
-    if (w.isDestroyed()) return
+    if (w.isDestroyed() || w.isMinimized() || takingFocus(w)) return
     const s = readJson<Saved>(BOUNDS, {})
     s[name] = w.getBounds()
     writeJson(BOUNDS, s)
@@ -78,8 +78,7 @@ export function showPricePopup(): void {
     if (pad) {
       stopWatch() // no mouse to wander off; B closes it
       setPadMode(true)
-      w.show()
-      w.focus()
+      takeFocus(w)
       return
     }
     w.showInactive()
@@ -114,6 +113,31 @@ function stopWatch(): void {
   if (watch) clearInterval(watch)
   watch = null
 }
+
+// ---------------------------------------------------------------- Quick skills / Quick gear
+const QUICK_W = 400
+/** The instructions and Done button while copied items go into a build. The game keeps the keyboard. */
+export function showQuick(): void {
+  alive('price')?.hide()
+  const area = screen.getPrimaryDisplay().workArea
+  let w = alive('quick')
+  if (!w) {
+    // top centre: clear of the skills panel on the left and the inventory on the right
+    const b = savedBounds('quick', { x: area.x + Math.round((area.width - QUICK_W) / 2), y: area.y + 40, width: QUICK_W, height: 330 })
+    w = floatWin('quick', { x: b.x, y: b.y, width: QUICK_W, height: 330, resizable: false }, 'quick')
+    remember('quick', w)
+    const quick = w
+    w.on('moved', () => !takingFocus(quick) && giveBackFocus()) // dragged into place: copying works again at once
+  }
+  const win = w
+  if (win.webContents.isLoading()) win.webContents.once('did-finish-load', () => win.showInactive())
+  else win.showInactive()
+}
+export function hideQuick(): void {
+  alive('quick')?.hide()
+}
+/** B on the Quick window only gives the controller back to the game: closing it would drop the copies. */
+export const staysOpen = (w: BrowserWindow): boolean => alive('quick') === w
 
 // ---------------------------------------------------------------- build guide
 export function openGuide(): void {

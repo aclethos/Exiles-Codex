@@ -9,6 +9,9 @@
 import { BrowserWindow, ipcMain } from 'electron'
 import { getSettings } from './settings'
 import { copyHoveredItem } from './padCopy'
+import { quickState } from './services/quickCopy'
+import { giveBackFocus, takeFocus } from './gameFocus'
+import { staysOpen } from './floating'
 
 export interface PadState {
   c: boolean // a controller is connected
@@ -87,6 +90,7 @@ export function setPadMode(on: boolean): void {
   padMode = on
   status()
 }
+export const isPadMode = (): boolean => padMode
 let pickedAt = 0
 // B closes a window as soon as it is pressed, but focus only goes back to the game once every
 // button is let go: the game reads the controller as soon as it has focus, and would otherwise
@@ -98,6 +102,12 @@ function whenReleased(fn: () => void): void {
   onRelease = fn
   releasedSince = 0
   releaseBy = Date.now() + 4000 // never wait on a stuck button for ever
+}
+
+/** Leave our windows once the controller's buttons are up, so the game doesn't take the same press. */
+export function afterRelease(fn: () => void): void {
+  if (state.b) whenReleased(fn)
+  else fn()
 }
 
 const ours = (w: BrowserWindow | null | undefined): w is BrowserWindow => Boolean(w && !w.isDestroyed() && w.isVisible())
@@ -125,8 +135,7 @@ function nextWindow(kit: Kit): void {
   const w = list[(list.indexOf(now as BrowserWindow) + 1) % list.length]
   picked = null
   if (w.isFocusable()) {
-    w.show()
-    w.focus()
+    takeFocus(w)
   } else {
     picked = w // the HUD lets clicks through and never takes focus
     pickedAt = Date.now()
@@ -179,7 +188,7 @@ function poll(kit: Kit): void {
     if (pressed & GUIDE && getSettings().gamepadGuide !== false) kit.toggleMain()
     // In game (no companion window in front): left stick click price-checks the selected item.
     const s = getSettings()
-    if (pressed & LEFT_STICK && !target() && s.gamepadPriceCheck !== false && (s.priceCheck || s.wealthCapture)) void copyHoveredItem()
+    if (pressed & LEFT_STICK && !target() && (quickState() || (s.gamepadPriceCheck !== false && (s.priceCheck || s.wealthCapture)))) void copyHoveredItem()
     if (pressed & VIEW) {
       padMode = true
       nextWindow(kit)
@@ -228,6 +237,10 @@ export function startGamepad(kit: Kit): void {
       return { ok: true }
     }
     if (onRelease) return { ok: true } // already closing
+    if (staysOpen(w)) {
+      whenReleased(() => void giveBackFocus())
+      return { ok: true }
+    }
     // Gone from view now; focus stays with us (so B doesn't reach the game) until B is let go.
     w.setOpacity(0)
     whenReleased(() => {

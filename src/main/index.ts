@@ -13,7 +13,7 @@ import { closeFloating, initFloating, prepareFloating } from './floating'
 import { setPadMode, startGamepad, stopGamepad } from './gamepad'
 import { stopPob } from './pob/engine'
 import { releaseGameBar, syncGameBar } from './gameBar'
-import { giveBackFocus, startFocusWatch, stopFocusWatch } from './gameFocus'
+import { giveBackFocus, startFocusWatch, stopFocusWatch, takeFocus, takingFocus } from './gameFocus'
 import { APP_NAME } from '../shared/brand'
 
 const PANEL_WIDTH = 640
@@ -52,7 +52,7 @@ function createWindow(): void {
   win.setAlwaysOnTop(true, 'screen-saver')
 
   win.on('blur', () => {
-    if (getSettings().hideOnBlur) win?.hide()
+    if (getSettings().hideOnBlur && win && !takingFocus(win)) win.hide()
   })
 
   // POE_COMPANION_TAB opens a given tab (used by the screenshot self-test).
@@ -63,8 +63,7 @@ function createWindow(): void {
 function show(tab?: string, viaPad = false): void {
   if (!win) return
   setPadMode(viaPad)
-  win.show()
-  win.focus()
+  takeFocus(win)
   win.webContents.send('overlay:shown', tab ? { tab } : undefined)
 }
 
@@ -229,7 +228,7 @@ if (importTest) {
     initFloating({ webPreferences, loadView })
     startFocusWatch()
     createWindow()
-    const stopWatchers = registerIpc({ win: () => win, hide, onSettings: applyHotkeys, openTree, openFilter })
+    const stopWatchers = registerIpc({ win: () => win, hide, show, onSettings: applyHotkeys, openTree, openFilter })
     // Dev self-test: POE_COMPANION_TREE=<build file> opens the tree editor at launch.
     if (process.env['POE_COMPANION_TREE']) openTree(process.env['POE_COMPANION_TREE'])
 // Dev self-test: POE_COMPANION_FILTER=<file> (or online:<id>) opens the filter editor at launch.

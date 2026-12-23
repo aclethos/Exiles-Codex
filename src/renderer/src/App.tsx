@@ -13,6 +13,7 @@ import PricePopup from './float/PricePopup'
 import GuideOverlay from './float/GuideOverlay'
 import StashOverlay from './float/StashOverlay'
 import WhisperCards from './float/WhisperCards'
+import QuickCopyWindow from './float/QuickCopyWindow'
 import CampaignHud from './float/CampaignHud'
 import UpdatePrompt from './components/UpdatePrompt'
 import { usePadConnected } from './pad'
@@ -42,6 +43,7 @@ export default function App() {
   if (view === 'guide') return <GuideOverlay />
   if (view === 'stash') return <StashOverlay />
   if (view === 'whisper') return <WhisperCards />
+  if (view === 'quick') return <QuickCopyWindow />
   if (view === 'hud') return <CampaignHud />
   return <Overlay />
 }

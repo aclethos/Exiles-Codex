@@ -7,6 +7,9 @@
 // polls Windows' clipboard change counter (clipboardSeq, which reads no contents) and reads the text
 // once when it changed while the game was in front, i.e. once per Ctrl+C.
 
+import { clipboard } from 'electron'
+import { existsSync, readFileSync, statSync } from 'node:fs'
+
 type Fn = (...a: unknown[]) => unknown
 let u: { fg: Fn; title: Fn; key: Fn; seq: Fn } | null = null
 
@@ -28,8 +31,16 @@ function load(): typeof u {
   return u
 }
 
+// Dev self-test: POE_COMPANION_FAKECLIP=<file.txt> stands in for the clipboard, with the game in front.
+const FAKE = process.env['POE_COMPANION_FAKECLIP']
+/** The text just copied in game. */
+export async function copiedText(): Promise<string> {
+  return FAKE ? readFileSync(FAKE, 'utf8') : await Promise.resolve(clipboard.readText())
+}
+
 /** Is the game the window in front? (by its window title) */
 export function gameInFront(): boolean {
+  if (FAKE) return true
   const a = load()
   if (!a) return false
   const h = a.fg()
@@ -41,6 +52,7 @@ export function gameInFront(): boolean {
 
 /** Windows' clipboard change counter: changes on every copy, without reading the clipboard. -1 if unavailable. */
 export function clipboardSeq(): number {
+  if (FAKE) return existsSync(FAKE) ? Math.round(statSync(FAKE).mtimeMs) : 0
   const a = load()
   return a ? (a.seq() as number) : -1
 }

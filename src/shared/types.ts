@@ -138,6 +138,7 @@ export interface SimFile {
   gemLevel: number // skill gems
   gemQuality: number
   mainSkill?: number // PoB socket group index; empty = the strongest
+  buffs?: Record<string, boolean> // buff skills the player ticked or unticked, by name; the rest keep their default
   items: Record<string, string> // PoB slot name -> item text as the game copies it (Ctrl+C)
   /** A whole build pasted from Path of Building or PoB Redux, used instead of the above when "use" is on. */
   pob?: { xml: string; name: string; use: boolean; at: number }
@@ -152,6 +153,13 @@ export interface SimSkill {
   problem?: string
 }
 
+/** Another skill in the build whose buff changes the main skill's damage. */
+export interface SimBuff {
+  name: string
+  on: boolean
+  charges: ('Power' | 'Frenzy' | 'Endurance')[] // counted at maximum while it's on
+}
+
 export interface SimResult {
   source: 'build' | 'pob'
   name: string
@@ -161,6 +169,7 @@ export interface SimResult {
   mainSkill: number
   problem?: string
   skills: SimSkill[]
+  buffs?: SimBuff[]
   stats: Record<string, number>
   warnings: string[]
   ms: number
@@ -603,9 +612,30 @@ export type PoeEvent =
   | 'campaign:changed'
   | 'price:item' // payload: PriceCheckItem
   | 'stash:changed'
+  | 'quick:changed' // payload: QuickCopy
+  | 'quick:done' // payload: { kind, file, text }
   | 'pad:state' // payload: PadState, to the window the controller drives
   | 'pad:status' // payload: { connected, active }
   | 'builds:imported' // payload: { name } or { error }, from the Downloads watcher
+
+/** Quick skills / Quick gear: items copied in game go into a build until Done. */
+export type QuickKind = 'skills' | 'gear'
+export interface QuickGem {
+  id: string
+  name: string
+  color: GemInfo['color']
+  /** a skill inside a meta gem, rather than a support */
+  held?: boolean
+}
+export interface QuickCopy {
+  kind: QuickKind
+  file: string
+  build: string
+  skills: (QuickGem & { supports: QuickGem[]; inBuild: boolean })[]
+  gear: { slot: string; label: string; name: string; base: string; rarity: string }[]
+  /** what the last copy did */
+  msg?: { ok: boolean; text: string }
+}
 
 export interface PoeApi {
   crashLog: { status(): Promise<Result<CrashLogStatus>>; open(): Promise<Result<void>>; report(text: string): Promise<Result<void>> }
@@ -720,6 +750,16 @@ export interface PoeApi {
     test(text: string): Promise<Result<void>>
     /** Waystone drawback mods (patterns with #) for the warning-list picker. */
     waystoneMods(): Promise<Result<string[]>>
+  }
+  quick: {
+    /** Hide the panel and send copied items to this build. */
+    start(kind: QuickKind, file: string): Promise<Result<void>>
+    state(): Promise<Result<QuickCopy | null>>
+    /** Save what was copied and bring the panel back. */
+    done(): Promise<Result<void>>
+    cancel(): Promise<Result<void>>
+    /** Make the skill just put inside a meta gem its own skill. */
+    split(): Promise<Result<void>>
   }
   guide: {
     open(): Promise<Result<void>>

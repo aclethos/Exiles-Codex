@@ -55,3 +55,42 @@ export function giveBackFocus(): boolean {
   if (!a.isWin(lastOther) || a.iconic(lastOther)) return false
   return Boolean(a.set(lastOther))
 }
+
+/** Is one of this app's windows really in front, by Windows' own account? */
+function weAreInFront(): boolean {
+  const a = load()
+  const h = a?.fg()
+  if (!a || !h) return !a // can't tell without the helper: don't fight over it
+  const pid = [0]
+  a.pidOf(h, pid)
+  return pid[0] === process.pid
+}
+
+/** Windows being put in front right now: their minimize / move / blur events aren't the player's. */
+const taking = new WeakSet<BrowserWindow>()
+export const takingFocus = (w: BrowserWindow): boolean => taking.has(w)
+
+/**
+ * Show a window and really give it focus. Windows doesn't count a controller press as input, so it
+ * may refuse to let us in front of the game: our window is drawn on top while the game keeps the
+ * controller. Minimizing and restoring our own window is allowed. Nothing is sent to the game.
+ */
+export function takeFocus(w: BrowserWindow): void {
+  w.show()
+  w.focus()
+  const again = (left: number): void => {
+    if (w.isDestroyed() || !w.isVisible() || weAreInFront()) return
+    const opacity = w.getOpacity()
+    taking.add(w)
+    w.setOpacity(0) // no flicker
+    w.minimize()
+    w.restore()
+    w.focus()
+    w.setOpacity(opacity)
+    setTimeout(() => {
+      taking.delete(w)
+      if (left > 1) again(left - 1)
+    }, 150)
+  }
+  setTimeout(() => !taking.has(w) && again(2), 40)
+}

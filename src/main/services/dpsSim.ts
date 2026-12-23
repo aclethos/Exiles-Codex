@@ -6,7 +6,7 @@ import { shell } from 'electron'
 import { join } from 'node:path'
 import { inflateSync } from 'node:zlib'
 import { buildsDir, readBuild } from './builds'
-import { safeName } from './fsutil'
+import { backup, safeName } from './fsutil'
 import { pob } from '../pob/engine'
 import { SIM_SLOTS, type SimBase, type SimFile, type SimItemCheck, type SimModGroup, type SimResult, type SimSpirit, type SimUnique } from '../../shared/types'
 
@@ -46,6 +46,8 @@ function clean(d: Partial<SimFile>): SimFile {
   }
   if (typeof d.className === 'string' && d.className) out.className = d.className.slice(0, 40)
   if (d.mainSkill !== undefined && d.mainSkill !== null) out.mainSkill = num(d.mainSkill, 1, 99, 1)
+  const buffs = Object.entries(d.buffs ?? {}).filter(([k, v]) => k.length <= 80 && typeof v === 'boolean').slice(0, 60)
+  if (buffs.length) out.buffs = Object.fromEntries(buffs)
   if (d.pob && typeof d.pob.xml === 'string' && d.pob.xml.length <= MAX_XML)
     out.pob = { xml: d.pob.xml, name: String(d.pob.name ?? 'Pasted build').slice(0, 120), use: d.pob.use !== false, at: Number(d.pob.at) || Date.now() }
   return out
@@ -56,6 +58,9 @@ export function writeSim(buildFile: string, data: SimFile): SimFile {
   writeFileSync(simPath(buildFile), JSON.stringify(sim, null, 1), 'utf8')
   return sim
 }
+
+/** Keep a copy of the gear file before several slots change at once. */
+export const backupSim = (buildFile: string): string | null => backup('builds', simPath(buildFile))
 
 /** Keep the gear file with its build when the build is renamed or removed. */
 export function moveSim(from: string, to: string | null): void {
@@ -89,7 +94,7 @@ export async function simulate(buildFile: string, mainSkill?: number): Promise<S
   const t0 = Date.now()
   const sim = readSim(buildFile)
   if (sim.pob?.use) {
-    const r = await pob<Raw>({ op: 'loadXml', xml: sim.pob.xml, name: sim.pob.name, mainSkill: mainSkill ?? sim.mainSkill })
+    const r = await pob<Raw>({ op: 'loadXml', xml: sim.pob.xml, name: sim.pob.name, mainSkill: mainSkill ?? sim.mainSkill, buffs: sim.buffs ?? {} })
     return { ...r, source: 'pob', mainSkill: r.mainSkill ?? 1, warnings: r.warnings ?? [], ms: Date.now() - t0 }
   }
   const r = await pob<Raw>(buildRequest(buildFile, sim, mainSkill))
@@ -119,7 +124,8 @@ function buildRequest(buildFile: string, sim: SimFile, mainSkill?: number) {
       supports: (s.support_skills ?? []).map((x) => ({ id: idOf(x) }))
     })),
     items: Object.entries(sim.items).map(([slot, text]) => ({ slot, text })),
-    mainSkill: mainSkill ?? sim.mainSkill
+    mainSkill: mainSkill ?? sim.mainSkill,
+    buffs: sim.buffs ?? {}
   }
   if (!req.ascendancy && !req.className) throw new Error('This build has no ascendancy. Pick its class in the simulator first.')
   return req
@@ -146,7 +152,7 @@ export function importPob(buildFile: string, text: string): SimFile {
   const level = /<Build\b[^>]*\blevel="(\d+)"/.exec(xml)?.[1]
   const label = name ? `${name[2] && name[2] !== 'None' ? name[2] : name[1]}${level ? ` level ${level}` : ''}` : 'Pasted build'
   const sim = readSim(buildFile)
-  return writeSim(buildFile, { ...sim, mainSkill: undefined, pob: { xml, name: label, use: true, at: Date.now() } })
+  return writeSim(buildFile, { ...sim, mainSkill: undefined, buffs: undefined, pob: { xml, name: label, use: true, at: Date.now() } })
 }
 
 // ---- item creator

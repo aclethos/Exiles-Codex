@@ -4,6 +4,7 @@
 // Every button is a real button, and the windows are GameDialogs, so the controller does it all.
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import GameDialog from './GameDialog'
+import { modLabel } from '../modLabel'
 import GameSelect from './GameSelect'
 import GameText from './GameText'
 import type { BuildFile, SimBase, SimItemCheck, SimModGroup, SimUnique } from '../../../shared/types'
@@ -430,7 +431,7 @@ function ItemCreator({ place, text, onSave, onClose }: { place: Place; text?: st
                       placeholder={pool ? `No ${type.toLowerCase()}` : 'Loading…'}
                       empty={`No ${type.toLowerCase()}`}
                       title={`${type} ${at + 1}`}
-                      groups={[{ label: '', options: (pool ?? []).filter((g) => g.type === type && !taken.has(g.key)).map((g) => ({ value: g.key, label: g.label.replace(RANGE, '#'), note: `${g.tiers.length} tiers` })) }]}
+                      groups={[{ label: '', options: (pool ?? []).filter((g) => g.type === type && !taken.has(g.key)).map((g) => ({ value: g.key, label: modLabel(g.tiers[g.tiers.length - 1].lines, g.label), note: `${g.tiers.length} tiers` })) }]}
                       onChange={(v) => pickMod(type, at, v)}
                     />
                   </div>
