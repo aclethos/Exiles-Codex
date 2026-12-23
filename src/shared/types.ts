@@ -277,6 +277,11 @@ export interface ItemBase {
   stack?: number
 }
 
+/** The newest problem in the crash log, if there is one. */
+export interface CrashLogStatus {
+  last?: { at: string; what: string }
+}
+
 // ---- Settings (public view: secrets are never sent to the renderer) ----
 export interface Settings {
   hotkey: string
@@ -603,6 +608,7 @@ export type PoeEvent =
   | 'builds:imported' // payload: { name } or { error }, from the Downloads watcher
 
 export interface PoeApi {
+  crashLog: { status(): Promise<Result<CrashLogStatus>>; open(): Promise<Result<void>>; report(text: string): Promise<Result<void>> }
   update: { status(): Promise<Result<UpdateStatus>>; check(): Promise<Result<UpdateStatus>>; install(): Promise<Result<UpdateStatus>> }
   gems: { data(): Promise<Result<GemData>> }
   tree: {

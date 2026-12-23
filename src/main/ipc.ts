@@ -11,6 +11,7 @@ import { giveBackFocus } from './gameFocus'
 import type { FilterQuickAction, StashOverlayPrefs } from '../shared/types'
 import * as settings from './settings'
 import { clipboardSeq, gameInFront } from './padCopy'
+import { crashLogFile, crashLogStatus, logProblem } from './crashLog'
 import * as builds from './services/builds'
 import * as importer from './services/buildImport'
 import * as filters from './services/filters'
@@ -85,6 +86,12 @@ export function registerIpc(opts: IpcOptions): () => void {
   handle('update:status', () => updater.updateStatus())
   handle('update:check', () => updater.checkForUpdate())
   handle('update:install', () => updater.installUpdate())
+  handle('crashLog:status', () => crashLogStatus())
+  handle('crashLog:open', async () => {
+    const error = await shell.openPath(crashLogFile())
+    if (error) throw new Error(error)
+  })
+  handle('crashLog:report', (text: string) => logProblem('An error in a window:', String(text)))
   handle('settings:update', (patch) => {
     const oldLog = settings.getSettings().logPath
     const s = settings.updateSettings(patch)

@@ -7,6 +7,11 @@ import { useUiSounds } from './uiSound'
 import { startPad } from './pad'
 import { APP_NAME } from '../../shared/brand'
 
+// Errors in this window go to the crash log (a file on this PC; see main/crashLog.ts).
+const report = (e: unknown) => void window.poe.crashLog.report(e instanceof Error ? (e.stack ?? e.message) : String(e))
+window.addEventListener('error', (e) => report(e.error ?? e.message))
+window.addEventListener('unhandledrejection', (e) => report(e.reason))
+
 // Game look-and-feel extras; a failure here must never stop the window from rendering.
 try {
   useGameCursor()

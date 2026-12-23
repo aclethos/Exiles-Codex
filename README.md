@@ -47,6 +47,7 @@ src/main/            Electron main process (Node)
   index.ts           overlay window, hotkey, tray
   ipc.ts             IPC handlers, price-check copy watcher, file watchers
   settings.ts        settings (no login details are stored)
+  crashLog.ts        crash log in the data folder (local only, never sent)
   services/
     builds.ts        .build read/write/watch (BuildPlanner folder, minified JSON)
     buildImport.ts   URL / pasted-JSON / Downloads import

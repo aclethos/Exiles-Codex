@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { existsSync, renameSync } from 'node:fs'
 import { registerIpc } from './ipc'
 import { getSettings } from './settings'
+import { startCrashLog } from './crashLog'
 import { closeFloating, initFloating, prepareFloating } from './floating'
 import { setPadMode, startGamepad, stopGamepad } from './gamepad'
 import { stopPob } from './pob/engine'
@@ -221,6 +222,7 @@ if (importTest) {
 } else if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
+  startCrashLog()
   app.on('second-instance', () => show())
 
   app.whenReady().then(() => {

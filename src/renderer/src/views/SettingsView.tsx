@@ -7,6 +7,7 @@ import { Slider } from '../components/Slider'
 import type { SoundSlot } from '../../../shared/types'
 import { APP_NAME } from '../../../shared/brand'
 import UpdatePanel from '../components/UpdatePanel'
+import CrashLogPanel from '../components/CrashLogPanel'
 
 type Msg = { kind: 'info' | 'error'; text: string } | null
 
@@ -115,6 +116,8 @@ export default function SettingsView() {
       </Section>
 
       <SoundsSection saved={saved} save={saveNow} />
+
+      <CrashLogPanel />
 
       <p className="muted small about-note">
         {APP_NAME} isn't affiliated with or endorsed by Grinding Gear Games in any way. Path of Exile art and sounds are © Grinding Gear Games.
