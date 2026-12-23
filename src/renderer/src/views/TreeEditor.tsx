@@ -10,6 +10,7 @@ import EditorMenu from '../components/EditorMenu'
 import GameSelect from '../components/GameSelect'
 import { unwrap } from '../lib'
 import PadHints from '../components/PadHints'
+import { isKey, useKeys } from '../binds'
 import { padFocus, padResume, usePadConnected, usePadSwap } from '../pad'
 import { drawScene, sizeOf } from '../tree/art'
 import { TreeGl } from '../tree/gl'
@@ -109,6 +110,7 @@ export default function TreeEditor() {
   const [gear, setGear] = useState<string[]>([])
   const padOn = usePadConnected()
   const padSwap = usePadSwap()
+  const keys = useKeys()
   const [dirty, setDirty] = useState(false)
   const [history, setHistory] = useState<{ alloc: Alloc; ascId: string; attrs: Attrs; socks: Socks }[]>([])
   const [msg, setMsg] = useState<{ kind: 'info' | 'error'; text: string } | null>(null)
@@ -719,17 +721,16 @@ export default function TreeEditor() {
     return () => cancelAnimationFrame(id)
   })
 
-  // Ctrl+Z undoes the last change; 1, 2, 3 give the attribute passive under the cursor Strength,
+  // Undo (Ctrl+Z) takes back the last change; 1, 2, 3 (or the player's own keys) give the attribute passive under the cursor Strength,
   // Dexterity or Intelligence. The search box keeps its keys.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.shiftKey || e.altKey || e.metaKey || e.target instanceof HTMLInputElement) return
-      if (e.ctrlKey) {
-        if (e.key.toLowerCase() !== 'z') return
+      if (e.target instanceof HTMLInputElement) return
+      if (isKey(e, 'undo')) {
         e.preventDefault()
         return undo()
       }
-      const name = BASIC[['1', '2', '3'].indexOf(e.key)]
+      const name = BASIC[(['str', 'dex', 'int'] as const).findIndex((k) => isKey(e, k))]
       const h = asking || hover?.h || 0
       if (!name || e.repeat || !isAttr(h)) return
       e.preventDefault()
@@ -816,7 +817,7 @@ export default function TreeEditor() {
       <Title />
       <div className="tree-tools">
         <button className="btn small" onClick={fitView} title="Show the whole tree">Fit</button>
-        <button className="btn small" data-pad-action="undo" disabled={!history.length} onClick={undo} title="Undo (Ctrl+Z)">Undo</button>
+        <button className="btn small" data-pad-action="undo" disabled={!history.length} onClick={undo} title={keys.undo ? `Undo (${keys.undo})` : 'Undo'}>Undo</button>
         <button className="btn small primary" data-pad-action="save" disabled={!dirty} onClick={save}>Save</button>
       </div>
       <EditorMenu title="Passive Tree" />
@@ -909,7 +910,7 @@ export default function TreeEditor() {
 
         {padSwap && (
           <div className="tree-swap">
-            <PadHints items={[['ls', 'Swap to the overlay'], ['rs', 'Free cursor']]} />
+            <PadHints items={[['swap', 'Swap to the overlay'], ['cursor', 'Free cursor']]} />
           </div>
         )}
 
@@ -995,7 +996,7 @@ export default function TreeEditor() {
             )}
             {hn.flavour && <div className="tip-flavour">{hn.flavour}</div>}
             {hn.kind === 'attribute' && !attrs.has(hn.h) && alloc.has(hn.h) && <div className="tip-foot">No attribute chosen: it adds nothing in the simulator</div>}
-            {hn.kind === 'attribute' && (alloc.has(hn.h) || preview.length > 0) && <div className="tip-foot">1 Strength · 2 Dexterity · 3 Intelligence</div>}
+            {hn.kind === 'attribute' && (alloc.has(hn.h) || preview.length > 0) && <div className="tip-foot">{([['str', 'Strength'], ['dex', 'Dexterity'], ['int', 'Intelligence']] as const).filter(([k]) => keys[k]).map(([k, name]) => `${keys[k]} ${name}`).join(' · ')}</div>}
             <div className="tip-foot">
               {hn.kind === 'classStart' || hn.kind === 'ascStart'
                 ? 'Starting point'

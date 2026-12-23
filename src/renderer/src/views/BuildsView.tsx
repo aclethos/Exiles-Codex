@@ -690,7 +690,7 @@ function BuildEditor({ file, onBack }: { file: string; onBack: () => void }) {
         <button className="btn small" disabled={!dirty && raw === null} onClick={() => (setRaw(null), load())}>Revert</button>
         <button className="btn small primary" disabled={!dirty && raw === null} onClick={save}>Save</button>
       </div>
-      {padSwap && <PadHints items={[['ls', 'Swap to the passive tree']]} />}
+      {padSwap && <PadHints items={[['swap', 'Swap to the passive tree']]} />}
       {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
 
       {raw !== null ? (

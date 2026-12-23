@@ -1,3 +1,4 @@
+import { DEFAULT_HOTKEY } from '../shared/binds'
 import type { BuildCategories } from '../shared/types'
 import { BrowserWindow, clipboard, ipcMain, shell } from 'electron'
 import { GameLog } from './services/gameLog'
@@ -56,6 +57,7 @@ export interface IpcOptions {
   hide: () => void
   show: (tab?: string, viaPad?: boolean) => void
   onSettings: () => void
+  useHotkey: (key: string | null) => boolean
   openTree: (file: string, beside?: boolean) => void
   openFilter: (file: string, online: boolean) => void
 }
@@ -95,7 +97,16 @@ export function registerIpc(opts: IpcOptions): () => void {
     if (error) throw new Error(error)
   })
   handle('crashLog:report', (text: string) => logProblem('An error in a window:', String(text)))
+  // While Quick set listens, the present hotkey must reach the window instead of closing it.
+  handle('settings:captureHotkey', (on: boolean) => {
+    opts.useHotkey(on ? null : settings.getSettings().hotkey)
+  })
   handle('settings:update', (patch) => {
+    if (patch.hotkey !== undefined && patch.hotkey !== settings.getSettings().hotkey) {
+      const hotkey = String(patch.hotkey).trim() || DEFAULT_HOTKEY
+      if (!opts.useHotkey(hotkey)) throw new Error(`${hotkey} can't be used: it isn't a valid hotkey, or another app already uses it.`)
+      patch = { ...patch, hotkey }
+    }
     const oldLog = settings.getSettings().logPath
     const s = settings.updateSettings(patch)
     if (s.logPath !== oldLog) gameLog.start()

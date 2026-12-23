@@ -1198,6 +1198,18 @@ html.game-cursor.cur-pressed :active { cursor: var(--cur-down) !important; }
 .slider.off { opacity: 0.4; }
 .slider.off .slider-fill { display: none; }
 .style-row .slider { width: 110px; }
+/* Settings → Keybinds */
+.kb-head { margin: 14px 0 4px; padding-bottom: 2px; border-bottom: 1px solid rgba(180, 143, 85, 0.25); font-family: var(--head); font-size: 15px; color: #efe3c1; }
+.kb-row { display: grid; grid-template-columns: minmax(0, 1fr) 200px 100px; align-items: start; gap: 8px; padding: 4px; }
+.kb-row:nth-child(even) { background: rgba(250, 230, 173, 0.04); }
+.kb-row:nth-child(odd) { background: rgba(252, 247, 222, 0.06); }
+.kb-name { display: flex; flex-direction: column; justify-content: center; min-height: 34px; }
+.kb-row > .btn { width: 100%; padding-left: 0; padding-right: 0; text-align: center; justify-content: center; margin-top: 4px; }
+.kb-row > .input { width: 100%; min-width: 0; }
+.kb-pad { display: flex; align-items: flex-start; gap: 6px; min-width: 0; }
+.kb-pad > img { flex: none; width: 28px; height: 28px; margin-top: 3px; }
+.kb-pad > .pad-none { flex: none; width: 28px; font-size: 0; }
+.pad-none { font-size: 0.85em; opacity: 0.7; }
 .sound-row { align-items: center; }
 .sound-row .slider { width: 120px; }
 .sound-row .slider.grow { width: auto; }

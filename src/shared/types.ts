@@ -1,5 +1,6 @@
 // Types shared by the main process, preload bridge and renderer.
 
+import type { Keys, PadBinds } from './binds'
 export type Result<T> = { ok: true; data: T } | { ok: false; error: string }
 
 // ---- .build files (BuildPlanner folder). Format observed from Mobalytics exports. ----
@@ -355,7 +356,9 @@ export interface CrashLogStatus {
 
 // ---- Settings (public view: secrets are never sent to the renderer) ----
 export interface Settings {
-  hotkey: string
+  hotkey: string // opens and closes the overlay, anywhere
+  keys: Partial<Keys> // the app's other keys, where changed (shared/binds.ts)
+  padButtons: Partial<PadBinds> // controller buttons, where changed
   hideOnBlur: boolean
   importDownloads: boolean // copy .build files that land in Downloads into BuildPlanner
   league: string
@@ -680,6 +683,7 @@ export type PoeEvent =
   | 'quick:changed' // payload: QuickCopy
   | 'quick:done' // payload: { kind, file, text }
   | 'pad:state' // payload: PadState, to the window the controller drives
+  | 'pad:captured' // payload: PadControl, the button Quick set was waiting for
   | 'pad:status' // payload: { connected, active }
   | 'builds:imported' // payload: { name } or { error }, from the Downloads watcher
 
@@ -724,6 +728,8 @@ export interface PoeApi {
   settings: {
     get(): Promise<Result<Settings>>
     update(patch: SettingsPatch): Promise<Result<Settings>>
+    /** Frees the overlay's hotkey while Quick set listens for a new one. */
+    captureHotkey(on: boolean): Promise<Result<void>>
   }
   builds: {
     dir(): Promise<Result<string>>
@@ -876,6 +882,8 @@ export interface PoeApi {
         | { type: 'key'; key: string }
     ): Promise<Result<void>>
     back(): Promise<Result<void>>
+    /** Quick set: the next button pressed comes back as 'pad:captured' instead of doing its job. */
+    capture(on: boolean): Promise<Result<void>>
     /** An editor's Start menu: close this window and hand the controller back to the panel. */
     closeWindow(): Promise<Result<void>>
     status(): Promise<Result<{ connected: boolean; active: boolean; mode: boolean; swap: boolean }>>

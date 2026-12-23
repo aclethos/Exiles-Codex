@@ -83,7 +83,7 @@ export function useSim(file: string, hasAscendancy: boolean, live: boolean) {
 
   async function pasteItem(slot: string) {
     const t = unwrap(await window.poe.sim.clipboard())
-    if (!/^(Item Class|Rarity):/m.test(t)) return setErr('Copy an item first: hover it in game and press Ctrl+C (or click the left stick), then Paste.')
+    if (!/^(Item Class|Rarity):/m.test(t)) return setErr('Copy an item first: hover it in game and press Ctrl+C (or your controller\'s copy button), then Paste.')
     await setItem(slot, t.trim())
   }
 

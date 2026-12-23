@@ -26,7 +26,8 @@ const EVENTS: PoeEvent[] = [
   'quick:changed',
   'quick:done',
   'pad:state',
-  'pad:status'
+  'pad:status',
+  'pad:captured'
 ]
 
 const api: PoeApi = {
@@ -35,7 +36,8 @@ const api: PoeApi = {
   hide: call('overlay:hide') as PoeApi['hide'],
   settings: {
     get: call('settings:get'),
-    update: call('settings:update')
+    update: call('settings:update'),
+    captureHotkey: call('settings:captureHotkey')
   } as PoeApi['settings'],
   builds: {
     dir: call('builds:dir'),
@@ -127,7 +129,7 @@ const api: PoeApi = {
   guide: { open: call('guide:open') } as PoeApi['guide'],
   hud: { toggle: call('hud:toggle'), isOpen: call('hud:isOpen') } as PoeApi['hud'],
   ui: { cursor: call('ui:cursor'), soundVolume: call('ui:soundVolume'), fit: call('ui:fit'), size: call('ui:size'), close: call('ui:close'), clickThrough: call('ui:clickThrough'), release: call('ui:release'), window: call('ui:window') } as PoeApi['ui'],
-  pad: { input: call('pad:input'), back: call('pad:back'), closeWindow: call('pad:closeWindow'), status: call('pad:status') } as PoeApi['pad'],
+  pad: { input: call('pad:input'), back: call('pad:back'), capture: call('pad:capture'), closeWindow: call('pad:closeWindow'), status: call('pad:status') } as PoeApi['pad'],
   stash: {
     layout: call('stash:layout'),
     prefs: call('stash:prefs'),

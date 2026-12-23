@@ -98,7 +98,7 @@ export default function SimInventory({ api, slots, onNotes }: { api: SimApi; slo
       <button className="inv-tool" onClick={() => setCreateFor(p)} title={text ? `Edit this ${p.label.toLowerCase()}` : `Create ${/^[aeiou]/i.test(p.label) ? 'an' : 'a'} ${p.label.toLowerCase()}`}>
         <img src={iconCraft} alt="Create" />
       </button>
-      <button className="inv-tool" onClick={() => api.pasteItem(p.sim)} title="Paste the item you copied in game (Ctrl+C or the left stick)">
+      <button className="inv-tool" onClick={() => api.pasteItem(p.sim)} title="Paste the item you copied in game (Ctrl+C, or your controller's copy button)">
         <img src={iconPaste} alt="Paste" />
       </button>
       <button className="inv-tool" onClick={() => setUniqueFor(p)} title="Pick a unique">

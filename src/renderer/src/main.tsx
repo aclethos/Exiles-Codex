@@ -5,6 +5,7 @@ import App from './App'
 import { useGameCursor } from './cursor'
 import { useUiSounds } from './uiSound'
 import { startPad } from './pad'
+import { startBinds } from './binds'
 import { APP_NAME } from '../../shared/brand'
 
 // Errors in this window go to the crash log (a file on this PC; see main/crashLog.ts).
@@ -15,6 +16,7 @@ window.addEventListener('unhandledrejection', (e) => report(e.reason))
 // Game look-and-feel extras; a failure here must never stop the window from rendering.
 try {
   useGameCursor()
+  startBinds()
   startPad()
   // Editor windows sound like a panel opening when they appear; the overlay does on overlay:shown.
   const view = new URLSearchParams(location.search).get('view')

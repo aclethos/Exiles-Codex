@@ -3,6 +3,7 @@
 // reads). The one input it ever sends the game is a single Ctrl+C when the player clicks the
 // controller's left stick to price-check an item (padCopy.ts): one keystroke per press, as the
 // player would type it, which stays within GGG's third-party tool rules.
+import { padBindsOf } from '../shared/binds'
 import { app, BrowserWindow, globalShortcut, Menu, nativeImage, screen, Tray } from 'electron'
 import { join } from 'node:path'
 import { existsSync, renameSync } from 'node:fs'
@@ -184,17 +185,39 @@ function openFilter(file: string, online: boolean): void {
 /** Game Bar's controller button stays off while the Guide button opens the companion. */
 const wantGameBarOff = (): boolean => {
   const s = getSettings()
-  return s.gamepad !== false && s.gamepadGuide !== false && s.gamepadGameBar !== false
+  const guide = Object.entries(padBindsOf(s)).some(([a, c]) => c === 'guide' && (a !== 'open' || s.gamepadGuide !== false))
+  return s.gamepad !== false && guide && s.gamepadGameBar !== false
 }
 
 function applyHotkeys(): void {
   syncGameBar(wantGameBarOff())
   const key = getSettings().hotkey
-  if (registeredHotkey === key) return
-  if (registeredHotkey) globalShortcut.unregister(registeredHotkey)
+  if (!useHotkey(key)) console.warn(`Could not register hotkey ${key}; another app may own it.`)
+}
+
+/** Switches the overlay's hotkey (null: none for now). False, with the old one kept, when it can't be used. */
+function useHotkey(key: string | null): boolean {
+  if (registeredHotkey === key) return true
+  const old = registeredHotkey
+  const register = (k: string): boolean => {
+    // Electron skips words it doesn't know: "Banana+Q" would take plain Q
+    if (!/^((Ctrl|Control|CommandOrControl|CmdOrCtrl|Alt|AltGr|Option|Shift|Super|Meta)\+)*[^+]+$/i.test(k)) return false
+    try {
+      return globalShortcut.register(k, toggle)
+    } catch {
+      return false // not a key combination
+    }
+  }
+  if (old) globalShortcut.unregister(old)
   registeredHotkey = null
-  if (key && globalShortcut.register(key, toggle)) registeredHotkey = key
-  else if (key) console.warn(`Could not register hotkey ${key}; another app may own it.`)
+  if (!key) return true
+  if (register(key)) {
+    registeredHotkey = key
+    tray?.setContextMenu(trayMenu(key))
+    return true
+  }
+  if (old && register(old)) registeredHotkey = old
+  return false
 }
 
 /** 16x16 gold diamond, drawn in code so there's no binary asset to ship. */
@@ -213,16 +236,17 @@ function trayIcon(): Electron.NativeImage {
   return nativeImage.createFromBitmap(buf, { width: s, height: s })
 }
 
+const trayMenu = (hotkey: string): Menu =>
+  Menu.buildFromTemplate([
+    { label: `Show / hide (${hotkey})`, click: toggle },
+    { type: 'separator' },
+    { label: 'Quit', click: () => app.quit() }
+  ])
+
 function createTray(): void {
   tray = new Tray(trayIcon())
   tray.setToolTip(APP_NAME)
-  tray.setContextMenu(
-    Menu.buildFromTemplate([
-      { label: `Show / hide (${getSettings().hotkey})`, click: toggle },
-      { type: 'separator' },
-      { label: 'Quit', click: () => app.quit() }
-    ])
-  )
+  tray.setContextMenu(trayMenu(getSettings().hotkey))
   tray.on('click', toggle)
 }
 
@@ -277,7 +301,7 @@ if (importTest) {
     initFloating({ webPreferences, loadView })
     startFocusWatch()
     createWindow()
-    const stopWatchers = registerIpc({ win: () => win, hide, show, onSettings: applyHotkeys, openTree, openFilter })
+    const stopWatchers = registerIpc({ win: () => win, hide, show, onSettings: applyHotkeys, useHotkey, openTree, openFilter })
     // Dev self-test: POE_COMPANION_TREE=<build file> opens the tree editor at launch.
     if (process.env['POE_COMPANION_TREE']) openTree(process.env['POE_COMPANION_TREE'])
 // Dev self-test: POE_COMPANION_FILTER=<file> (or online:<id>) opens the filter editor at launch.

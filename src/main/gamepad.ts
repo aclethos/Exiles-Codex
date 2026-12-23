@@ -1,5 +1,6 @@
 // Xbox controller support. Reads the controller through XInput (koffi, Windows only), using the
 // extended read that also reports the Guide (home) button, and drives the companion's windows:
+// (the buttons named here are the defaults; Settings → Keybinds changes them, see shared/binds.ts)
 //   Guide        open / close the companion (focus it if it's open behind something)
 //   View         move between the companion's open windows (panel, popups, guide, editors)
 //   left stick click  with the passive tree open beside the panel: swap between the two
@@ -13,6 +14,7 @@ import { copyHoveredItem } from './padCopy'
 import { quickState } from './services/quickCopy'
 import { giveBackFocus, takeFocus } from './gameFocus'
 import { staysOpen } from './floating'
+import { isDown, PAD_LIST, padBindsOf, toPage, type PadAction, type PadControl } from '../shared/binds'
 
 export interface PadState {
   c: boolean // a controller is connected
@@ -25,9 +27,6 @@ export interface PadState {
   ry: number
 }
 const NEUTRAL: PadState = { c: false, b: 0, lt: 0, rt: 0, lx: 0, ly: 0, rx: 0, ry: 0 }
-const GUIDE = 0x0400
-const VIEW = 0x0020
-const LEFT_STICK = 0x0040
 
 type Read = (slot: number, out: Record<string, number>) => number
 let read: Read | null = null
@@ -104,6 +103,24 @@ function whenReleased(fn: () => void): void {
   onRelease = fn
   releasedSince = 0
   releaseBy = Date.now() + 4000 // never wait on a stuck button for ever
+}
+
+/** Quick set (Settings → Keybinds) is waiting for a button: its window hears which one once every button
+ *  is let go, and nothing else reacts meanwhile. Buttons already held when it starts don't count. */
+let capture: { wc: Electron.WebContents; ready: boolean; got: PadControl | null } | null = null
+function captureStep(prev: PadState, next: PadState): void {
+  if (!capture) return
+  if (capture.wc.isDestroyed()) return void (capture = null)
+  const down = PAD_LIST.filter((c) => isDown(next, c))
+  if (!capture.ready) capture.ready = !down.length
+  else {
+    capture.got = down.find((c) => !isDown(prev, c)) ?? capture.got
+    if (!down.length && capture.got) {
+      const { wc, got } = capture
+      capture = null
+      wc.send('pad:captured', got)
+    }
+  }
 }
 
 /** Leave our windows once the controller's buttons are up, so the game doesn't take the same press. */
@@ -186,34 +203,37 @@ function poll(kit: Kit): void {
       fn()
     }
   }
-  const pressed = next.b & ~prev.b
+  if (capture) return captureStep(prev, next)
+  const binds = padBindsOf(getSettings())
+  const hit = (a: PadAction): boolean => isDown(next, binds[a]) && !isDown(prev, binds[a])
   if (getSettings().gamepad !== false) {
-    if (pressed & GUIDE && getSettings().gamepadGuide !== false) kit.toggleMain()
-    // In game (no companion window in front): left stick click price-checks the selected item.
+    if (hit('open') && getSettings().gamepadGuide !== false) kit.toggleMain()
+    // In game (no companion window in front): the copy button price-checks the selected item.
     const s = getSettings()
-    if (pressed & LEFT_STICK && !target() && (quickState() || (s.gamepadPriceCheck !== false && (s.priceCheck || s.wealthCapture)))) void copyHoveredItem()
-    // The passive tree open beside the panel: left stick click swaps between the two.
+    if (hit('copy') && !target() && (quickState() || (s.gamepadPriceCheck !== false && (s.priceCheck || s.wealthCapture)))) void copyHoveredItem()
+    // The passive tree open beside the panel: the swap button goes between the two.
     const here = target()
-    const other = pressed & LEFT_STICK && here ? kit.partner(here) : null
+    const other = hit('swap') && here ? kit.partner(here) : null
     if (other) {
       padMode = true
       picked = null
       takeFocus(other)
     }
-    if (pressed & VIEW) {
+    if (hit('windows')) {
       padMode = true
       nextWindow(kit)
     }
     // Picking up the controller in a companion window switches to controller mode too.
-    const pushed = Math.max(Math.abs(next.lx), Math.abs(next.ly), Math.abs(next.rx), Math.abs(next.ry)) > 50 || next.lt > 120 || next.rt > 120
-    if (!padMode && target() && (pressed & ~GUIDE || pushed)) padMode = true
+    const pushed = Math.max(Math.abs(next.lx), Math.abs(next.ly), Math.abs(next.rx), Math.abs(next.ry)) > 50
+    const anyOther = PAD_LIST.some((c) => c !== binds.open && isDown(next, c) && !isDown(prev, c))
+    if (!padMode && target() && (anyOther || pushed)) padMode = true
   }
   status()
   const t = getSettings().gamepad === false ? null : target()
   // A window that stops being driven gets a neutral state, so nothing stays held down in it.
   if (sentTo && sentTo !== t && !sentTo.isDestroyed()) sentTo.webContents.send('pad:state', { ...NEUTRAL, c: next.c })
-  const swaps = t && kit.partner(t) // then that click is ours, not the page's
-  if (t && (t !== sentTo || JSON.stringify(prev) !== JSON.stringify(next))) t.webContents.send('pad:state', swaps ? { ...next, b: next.b & ~LEFT_STICK } : next)
+  const swaps = Boolean(t && kit.partner(t)) // then that click is ours, not the page's
+  if (t && (t !== sentTo || JSON.stringify(prev) !== JSON.stringify(next))) t.webContents.send('pad:state', toPage(next, binds, swaps))
   sentTo = t
 }
 
@@ -270,6 +290,10 @@ export function startGamepad(kit: Kit): void {
     if (w && w !== kit.main()) w.close()
     padMode = true
     kit.showMain()
+    return { ok: true }
+  })
+  ipcMain.handle('pad:capture', (e, on: boolean) => {
+    capture = on ? { wc: e.sender, ready: false, got: null } : null
     return { ok: true }
   })
   // A window that just loaded asks where things stand (it may have missed the last announcement).

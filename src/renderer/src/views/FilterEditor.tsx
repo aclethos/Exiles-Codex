@@ -2,6 +2,7 @@
 // and a loot preview on the right that shows how each sample item would look in game.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+import { isKey, useKeys } from '../binds'
 import WinControls from '../components/WinControls'
 import EditorMenu from '../components/EditorMenu'
 import { matchItem, newBlock, parseFilter, parseItemText, serializeFilter, type FBlock, type FilterDoc, type LootItem } from '../../../shared/filterModel'
@@ -15,6 +16,7 @@ const GROUNDS = ['Woods', 'Desert', 'Caves', 'Jungle'] as const
 type Sel = { section: string; sub?: string }
 
 export default function FilterEditor() {
+  const keys = useKeys()
   const q = new URLSearchParams(location.search)
   const [file, setFile] = useState(q.get('file') ?? '')
   const [online, setOnline] = useState(q.get('online') === '1')
@@ -81,7 +83,7 @@ export default function FilterEditor() {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const typing = (e.target as HTMLElement).closest('input, textarea, select')
-      if (e.ctrlKey && e.key === 'z' && !typing) {
+      if (isKey(e, 'undo') && !typing) {
         e.preventDefault()
         undo()
       }
@@ -288,7 +290,7 @@ export default function FilterEditor() {
         <span className="grow" />
         {msg && <span className="fe-msg good small" onClick={() => setMsg(null)}>{msg}</span>}
         {err && <span className="fe-msg bad small" onClick={() => setErr(null)}>{err}</span>}
-        <button className="btn small" data-pad-action="undo" disabled={!history.length} onClick={undo} title="Ctrl+Z">Undo</button>
+        <button className="btn small" data-pad-action="undo" disabled={!history.length} onClick={undo} title={keys.undo}>Undo</button>
         <button className="btn small" data-pad-action="revert" disabled={!changes} onClick={() => load(file, online)}>Revert</button>
         <button className="btn small" onClick={() => setTextMode(textMode == null ? serializeFilter(doc) : null)}>{textMode == null ? 'Text view' : 'Rule view'}</button>
         {saveAs == null ? (

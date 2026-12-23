@@ -4,9 +4,7 @@
 // the controller back to the companion panel.
 import { useEffect, useReducer, useRef, useState } from 'react'
 import { padFocus, padResume } from '../pad'
-import padA from '../assets/game/pad/a.png'
-import padB from '../assets/game/pad/b.png'
-import padL from '../assets/game/pad/ls.png'
+import PadIcon from './PadIcon'
 
 type Action = 'undo' | 'revert' | 'save'
 const tool = (a: Action) => document.querySelector<HTMLButtonElement>(`[data-pad-action="${a}"]`)
@@ -124,13 +122,13 @@ export default function EditorMenu({ title }: { title: string }) {
         </div>
         <div className="em-hints">
           <span>
-            <img src={padA} alt="" /> Select
+            <PadIcon action="select" /> Select
           </span>
           <span>
-            <img src={padB} alt="" /> Back
+            <PadIcon action="back" /> Back
           </span>
           <span>
-            <img src={padL} alt="" /> Navigate
+            <PadIcon action="stickL" /> Navigate
           </span>
         </div>
       </div>

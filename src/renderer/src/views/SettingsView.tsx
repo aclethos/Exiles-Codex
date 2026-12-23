@@ -6,8 +6,10 @@ import { SOUNDS, playSound } from '../uiSound'
 import { Slider } from '../components/Slider'
 import type { SoundSlot } from '../../../shared/types'
 import { APP_NAME } from '../../../shared/brand'
+import { PAD_CONTROLS, padBindsOf, type PadAction } from '../../../shared/binds'
 import UpdatePanel from '../components/UpdatePanel'
 import CrashLogPanel from '../components/CrashLogPanel'
+import KeybindsSection from '../components/KeybindsSection'
 
 type Msg = { kind: 'info' | 'error'; text: string } | null
 
@@ -30,7 +32,13 @@ export default function SettingsView() {
   const saved: Settings = s.data
 
   const changed = (keys: (keyof SettingsPatch)[]) => keys.some((k) => (form[k] ?? '') !== (saved[k] ?? ''))
-  const generalKeys: (keyof SettingsPatch)[] = ['hotkey', 'hideOnBlur', 'gamepad', 'gamepadGuide', 'gamepadGameBar', 'gamepadPriceCheck', 'league', 'gameDocsDir']
+  const generalKeys: (keyof SettingsPatch)[] = ['hideOnBlur', 'gamepad', 'gamepadGuide', 'gamepadGameBar', 'gamepadPriceCheck', 'league', 'gameDocsDir']
+
+  const pads = padBindsOf(saved)
+  const padName = (a: PadAction, none: string) => {
+    const c = pads[a]
+    return c ? PAD_CONTROLS[c].label : none
+  }
 
   const field = (key: keyof SettingsPatch, label: string, hint?: string, placeholder?: string) => (
     <label className="field">
@@ -44,6 +52,13 @@ export default function SettingsView() {
     const r = await window.poe.settings.update(patch)
     if (r.ok) s.setData(r.data)
     else setMsg({ kind: 'error', text: r.error })
+  }
+
+  async function saveKeys(patch: SettingsPatch): Promise<string | null> {
+    const r = await window.poe.settings.update(patch)
+    if (!r.ok) return r.error
+    s.setData(r.data)
+    return null
   }
 
   async function saveGeneral() {
@@ -68,7 +83,6 @@ export default function SettingsView() {
           </button>
         }
       >
-        {field('hotkey', 'Toggle hotkey', 'Electron accelerator, e.g. Ctrl+Shift+Space or F10')}
         <label className="field inline">
           <input type="checkbox" checked={Boolean(form.hideOnBlur)} onChange={(e) => setForm({ ...form, hideOnBlur: e.target.checked })} />
           <span className="stat-label">Hide when the game is clicked</span>
@@ -79,7 +93,7 @@ export default function SettingsView() {
         </label>
         <label className="field inline">
           <input type="checkbox" checked={form.gamepadGuide !== false} disabled={form.gamepad === false} onChange={(e) => setForm({ ...form, gamepadGuide: e.target.checked })} />
-          <span className="stat-label">Guide button opens {APP_NAME}</span>
+          <span className="stat-label">{padName('open', 'Controller')} button opens {APP_NAME}</span>
         </label>
         <label className="field inline">
           <input
@@ -92,11 +106,10 @@ export default function SettingsView() {
         </label>
         <label className="field inline">
           <input type="checkbox" checked={form.gamepadPriceCheck !== false} disabled={form.gamepad === false} onChange={(e) => setForm({ ...form, gamepadPriceCheck: e.target.checked })} />
-          <span className="stat-label">Left stick click price-checks the selected item in game (presses Ctrl+C for you)</span>
+          <span className="stat-label">{padName('copy', 'The controller')} price-checks the selected item in game (presses Ctrl+C for you)</span>
         </label>
         <span className="muted small">
-          Stick or D-pad moves, A selects, B goes back, X right-clicks, LB / RB change tabs, LT / RT inner tabs or a page, right stick scrolls, a stick click
-          gives a free cursor, View moves between windows, left stick click swaps with a passive tree opened beside the panel, Menu opens settings. While {APP_NAME} runs it turns off
+          The sticks move and scroll; what each button does is under Keybinds. While {APP_NAME} runs it turns off
           Windows' Game Bar controller button and puts it back when it quits (Win+G still opens Game Bar).
         </span>
         <label className="field">
@@ -114,6 +127,8 @@ export default function SettingsView() {
         </label>
         {field('gameDocsDir', 'Game documents folder', 'Holds BuildPlanner, filters and poe2_production_Config.ini')}
       </Section>
+
+      <KeybindsSection saved={saved} save={saveKeys} />
 
       <SoundsSection saved={saved} save={saveNow} />
 

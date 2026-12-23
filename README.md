@@ -38,7 +38,7 @@ npm run build    # production build into out/
 npm start        # run the production build
 ```
 
-Toggle the overlay with **Ctrl+Shift+Space** (you can change this in Settings). Right-click the tray icon (a gold diamond) to quit.
+Toggle the overlay with **Ctrl+Shift+Space** (change this, the app's other keys and every controller button in Settings → Keybinds). Right-click the tray icon (a gold diamond) to quit.
 
 ## Layout
 

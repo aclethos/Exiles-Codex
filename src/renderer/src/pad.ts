@@ -10,11 +10,12 @@
 //   right stick click    switch to a free cursor (the passive tree starts with it) and back
 //   left stick click     the same; with the tree open beside the panel, swaps between them (main process)
 //   Menu                 settings
-// Clicks, hovers and scrolls are real input sent to this window by the main process, so every
+// These are the defaults: the main process turns the player's own buttons (Settings → Keybinds) into
+// these before they get here. Clicks, hovers and scrolls are real input sent to this window by the main process, so every
 // feature reacts exactly as it does to the mouse.
 import { useSyncExternalStore } from 'react'
-import hintA from './assets/game/pad/a.png'
-import hintB from './assets/game/pad/b.png'
+import { padBinds } from './binds'
+import { padPicture } from './components/PadIcon'
 import hintL from './assets/game/pad/ls.png'
 
 type Pad = { c: boolean; b: number; lt: number; rt: number; lx: number; ly: number; rx: number; ry: number }
@@ -502,7 +503,9 @@ function drawHints(): void {
   const on = Boolean(z && r && active && connected && padMode && r.height >= 70 && r.width >= 220)
   hints.style.display = on ? 'flex' : 'none'
   if (!on || !z || !r) return
-  const html = zone ? hint(hintA, 'Select') + hint(hintB, 'Exit') + hint(hintL, 'Navigate') : hint(hintA, `Interact`)
+  const { select, back } = padBinds()
+  const button = (c: typeof select, text: string) => (c ? hint(padPicture(c), text) : '')
+  const html = zone ? button(select, 'Select') + button(back, 'Exit') + hint(hintL, 'Navigate') : button(select, 'Interact')
   if (hints.dataset.html !== html) {
     hints.dataset.html = html
     hints.innerHTML = html

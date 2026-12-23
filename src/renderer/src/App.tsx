@@ -17,8 +17,7 @@ import QuickCopyWindow from './float/QuickCopyWindow'
 import CampaignHud from './float/CampaignHud'
 import UpdatePrompt from './components/UpdatePrompt'
 import { usePadConnected } from './pad'
-import padLb from './assets/game/pad/lb.png'
-import padRb from './assets/game/pad/rb.png'
+import PadIcon from './components/PadIcon'
 
 const TABS = {
   Play: PlayView,
@@ -130,7 +129,7 @@ function TabRail({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
   const show = can.left || can.right
   return (
     <nav className={`tabs${show ? ' panning' : ''}${pad ? ' with-pad' : ''}`}>
-      {pad && <img className="pad-hint lb" src={padLb} alt="LB" title="LB: previous tab" />}
+      {pad && <PadIcon className="pad-hint lb" action="tabPrev" />}
       {show && <button className="tab-caret left" disabled={!can.left} title="Scroll tabs left" onClick={() => pan(-1)} />}
       <div className="tab-strip" ref={strip} onScroll={measure} data-pad-tabs=".tab">
         {(Object.keys(TABS) as Tab[]).map((t) => (
@@ -140,7 +139,7 @@ function TabRail({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
         ))}
       </div>
       {show && <button className="tab-caret right" disabled={!can.right} title="Scroll tabs right" onClick={() => pan(1)} />}
-      {pad && <img className="pad-hint rb" src={padRb} alt="RB" title="RB: next tab" />}
+      {pad && <PadIcon className="pad-hint rb" action="tabNext" />}
     </nav>
   )
 }

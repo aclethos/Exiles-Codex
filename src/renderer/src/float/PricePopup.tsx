@@ -243,10 +243,10 @@ export default function PricePopup() {
       </div>
       <PadHints
         items={[
-          ['ls', 'Navigate'],
-          ['a', 'Select'],
-          ['rs', 'Scroll'],
-          ['b', 'Close']
+          ['stickL', 'Navigate'],
+          ['select', 'Select'],
+          ['stickR', 'Scroll'],
+          ['back', 'Close']
         ]}
       />
     </div>

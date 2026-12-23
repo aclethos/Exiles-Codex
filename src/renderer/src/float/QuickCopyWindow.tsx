@@ -5,10 +5,7 @@ import { useFit } from './useFit'
 import { useRelease } from './useRelease'
 import { gemIcon } from '../components/SkillPanel'
 import { padFocus, usePadConnected } from '../pad'
-import ls from '../assets/game/pad/ls.png'
-import a from '../assets/game/pad/a.png'
-import b from '../assets/game/pad/b.png'
-import view from '../assets/game/pad/view.png'
+import PadIcon from '../components/PadIcon'
 import type { QuickCopy, QuickGem } from '../../../shared/types'
 
 export default function QuickCopyWindow() {
@@ -48,7 +45,7 @@ export default function QuickCopyWindow() {
   const skills = q.kind === 'skills'
   const count = skills ? q.skills.length : q.gear.length
   const last = q.skills[q.skills.length - 1]
-  const copy: ReactNode = pad ? <img className="qc-key" src={ls} alt="the left stick" title="Press the left stick" /> : <kbd>Ctrl + C</kbd>
+  const copy: ReactNode = pad ? <PadIcon className="qc-key" action="copy" /> : <kbd>Ctrl + C</kbd>
 
   const save = async () => {
     const r = await window.poe.quick.done()
@@ -125,9 +122,9 @@ export default function QuickCopyWindow() {
         )}
         {pad && (
           <div className="em-hints">
-            <span><img src={view} alt="" />Go to Done</span>
-            <span><img src={a} alt="" />Select</span>
-            <span><img src={b} alt="" />Back to game</span>
+            <span><PadIcon action="windows" />Go to Done</span>
+            <span><PadIcon action="select" />Select</span>
+            <span><PadIcon action="back" />Back to game</span>
           </div>
         )}
       </div>

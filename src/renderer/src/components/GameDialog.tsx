@@ -2,9 +2,7 @@
 // controller stays inside it while it's open; B or Escape closes it.
 import { useEffect, useRef, type ReactNode } from 'react'
 import { padCurrent, padFocus, padResume, usePadConnected } from '../pad'
-import a from '../assets/game/pad/a.png'
-import b from '../assets/game/pad/b.png'
-import ls from '../assets/game/pad/ls.png'
+import PadIcon from './PadIcon'
 
 export default function GameDialog({ title, width = 460, onClose, children }: { title: string; width?: number; onClose: () => void; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null)
@@ -47,9 +45,9 @@ export default function GameDialog({ title, width = 460, onClose, children }: { 
         <div className="gd-body">{children}</div>
         {pad && (
           <div className="em-hints">
-            <span><img src={ls} alt="" />Navigate</span>
-            <span><img src={a} alt="" />Select</span>
-            <span><img src={b} alt="" />Close</span>
+            <span><PadIcon action="stickL" />Navigate</span>
+            <span><PadIcon action="select" />Select</span>
+            <span><PadIcon action="back" />Close</span>
           </div>
         )}
       </div>

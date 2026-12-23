@@ -2,6 +2,7 @@ import { app } from 'electron'
 import { join } from 'node:path'
 import { readJson, writeJson } from './store'
 import type { Settings, SettingsPatch } from '../shared/types'
+import { cleanBinds, DEFAULT_HOTKEY } from '../shared/binds'
 import { DEFAULT_DANGER } from '../shared/waystoneMods'
 
 // The first, typed-in warning list; replaced by the picker's default if never changed.
@@ -11,7 +12,9 @@ type StoredSettings = Settings
 
 function defaults(): StoredSettings {
   return {
-    hotkey: 'Ctrl+Shift+Space',
+    hotkey: DEFAULT_HOTKEY,
+    keys: {},
+    padButtons: {},
     hideOnBlur: true,
     gamepad: true,
     gamepadGuide: true,
@@ -54,7 +57,7 @@ function load(): StoredSettings {
       writeJson('settings.json', saved)
     }
     if (JSON.stringify(saved.dangerMods) === JSON.stringify(OLD_DANGER)) delete saved.dangerMods
-    cache = { ...defaults(), ...saved }
+    cache = { ...defaults(), ...saved, ...cleanBinds(saved) }
   }
   return cache
 }
@@ -72,6 +75,7 @@ export function updateSettings(patch: SettingsPatch): Settings {
     patch = { ...patch, accountName: name }
   }
   cache = { ...load(), ...patch }
+  cache = { ...cache, ...cleanBinds(cache) }
   writeJson('settings.json', cache)
   return getSettings()
 }
