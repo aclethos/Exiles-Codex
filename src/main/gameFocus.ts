@@ -57,7 +57,7 @@ export function giveBackFocus(): boolean {
 }
 
 /** Is one of this app's windows really in front, by Windows' own account? */
-function weAreInFront(): boolean {
+export function weAreInFront(): boolean {
   const a = load()
   const h = a?.fg()
   if (!a || !h) return !a // can't tell without the helper: don't fight over it

@@ -145,6 +145,7 @@ function slotFor(now: Session, cls: string): string | null {
   if (SINGLE[cls]) return SINGLE[cls]
   const free = (list: string[]) => list.find((x) => !now.items.has(x)) ?? list[list.length - 1]
   if (SEVERAL[cls]) return free(SEVERAL[cls])
+  if (cls === 'Jewels') return free(Array.from({ length: 30 }, (_, i) => `Jewel ${i + 1}`))
   const main = () => (now.set === 1 ? 'Weapon 1' : 'Weapon 1 Swap')
   const off = () => (now.set === 1 ? 'Weapon 2' : 'Weapon 2 Swap')
   if (OFFHAND.test(cls)) {

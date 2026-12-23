@@ -22,6 +22,9 @@ import iconCraft from '../assets/game/inventory/icon-craft.png'
 import iconPaste from '../assets/game/inventory/icon-paste.png'
 import iconUnique from '../assets/game/inventory/icon-unique.png'
 import charms from '../assets/game/inventory/charms.png'
+import slotFrame from '../assets/game/inventory/slot.png'
+import { jewelArt } from '../tree/jewels'
+import { isJewelSlot, itemHead, jewelNumber } from '../../../shared/jewels'
 
 type Slot = NonNullable<BuildFile['inventory_slots']>[number]
 
@@ -30,7 +33,7 @@ const W = 1310
 const TOP = 40 // the art's black strip and corner flourishes above the frame are cut off
 const H = 1018 - TOP
 const py = (y: number) => pct(y - TOP, H)
-interface Place { sim: string; label: string; id: string; x: number; y: number; w: number; h: number; art?: string; small?: boolean }
+interface Place { sim: string; label: string; id: string; bases?: string; x: number; y: number; w: number; h: number; art?: string; small?: boolean }
 const BASE: Place[] = [
   { sim: 'Helmet', label: 'Helmet', id: 'Helm1', x: 542, y: 72, w: 226, h: 225 },
   { sim: 'Body Armour', label: 'Body Armour', id: 'BodyArmour1', x: 542, y: 308, w: 226, h: 330 },
@@ -63,16 +66,6 @@ function slotKey(s: Slot): string {
   return id
 }
 
-/** Name and rarity from item text as the game copies it. */
-function itemHead(text: string): { name: string; base: string; rarity: string } {
-  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
-  const ri = lines.findIndex((l) => /^Rarity:/i.test(l))
-  const rarity = (/^Rarity:\s*(\w+)/i.exec(lines[ri] ?? '')?.[1] ?? 'Rare').toLowerCase()
-  const body = (ri >= 0 ? lines.slice(ri + 1) : lines).filter((l) => !/^-+$/.test(l))
-  const two = rarity === 'rare' || rarity === 'unique'
-  return { name: body[0] ?? 'Item', base: two ? body[1] ?? '' : '', rarity }
-}
-
 export default function SimInventory({ api, slots, onNotes }: { api: SimApi; slots: Slot[]; onNotes: (s: Slot[]) => void }) {
   const [set, setSet] = useState<1 | 2>(1)
   const [notesFor, setNotesFor] = useState<Place | null>(null)
@@ -85,6 +78,7 @@ export default function SimInventory({ api, slots, onNotes }: { api: SimApi; slo
     return m
   }, [slots])
   const items = api.sim?.items ?? {}
+  const jewels = useJewels(api.file, items)
 
   function saveNotes(p: Place, unique: string, text: string) {
     const [id, xs] = p.id.split('@')
@@ -98,6 +92,20 @@ export default function SimInventory({ api, slots, onNotes }: { api: SimApi; slo
     else delete next.additional_text
     onNotes(next.unique_name || next.additional_text ? [...rest, next] : rest)
   }
+
+  const tools = (p: Place, text?: string) => (
+    <div className="inv-tools">
+      <button className="inv-tool" onClick={() => setCreateFor(p)} title={text ? `Edit this ${p.label.toLowerCase()}` : `Create ${/^[aeiou]/i.test(p.label) ? 'an' : 'a'} ${p.label.toLowerCase()}`}>
+        <img src={iconCraft} alt="Create" />
+      </button>
+      <button className="inv-tool" onClick={() => api.pasteItem(p.sim)} title="Paste the item you copied in game (Ctrl+C or the left stick)">
+        <img src={iconPaste} alt="Paste" />
+      </button>
+      <button className="inv-tool" onClick={() => setUniqueFor(p)} title="Pick a unique">
+        <img src={iconUnique} alt="Unique" />
+      </button>
+    </div>
+  )
 
   return (
     <div className="inv">
@@ -151,17 +159,7 @@ export default function SimInventory({ api, slots, onNotes }: { api: SimApi; slo
               <button className={`inv-note ${hasNote ? 'on' : ''}`} onClick={() => setNotesFor(p)} title={`${p.label}: gear notes${hasNote ? '' : ' (none yet)'}`}>
                 <img src={planner} alt="Notes" />
               </button>
-              <div className="inv-tools">
-                <button className="inv-tool" onClick={() => setCreateFor(p)} title={head ? `Edit this ${p.label.toLowerCase()}` : `Create ${/^[aeiou]/i.test(p.label) ? 'an' : 'a'} ${p.label.toLowerCase()}`}>
-                  <img src={iconCraft} alt="Create" />
-                </button>
-                <button className="inv-tool" onClick={() => api.pasteItem(p.sim)} title="Paste the item you copied in game (Ctrl+C or the left stick)">
-                  <img src={iconPaste} alt="Paste" />
-                </button>
-                <button className="inv-tool" onClick={() => setUniqueFor(p)} title="Pick a unique">
-                  <img src={iconUnique} alt="Unique" />
-                </button>
-              </div>
+              {tools(p, text)}
               {head && (
                 <div className={`inv-item r-${head.rarity}`}>
                   <span>{head.name}</span>
@@ -184,6 +182,38 @@ export default function SimInventory({ api, slots, onNotes }: { api: SimApi; slo
           )
         })}
       </div>
+      {jewels.places.length > 0 && (
+        <div className="inv-jewels">
+          <div className="inv-jewels-head">
+            Jewels <span className="muted small">{jewels.open} {jewels.open === 1 ? 'socket' : 'sockets'} on the passive tree</span>
+          </div>
+          <div className="inv-jewels-row">
+            {jewels.places.map((p) => {
+              const text = items[p.sim]
+              const head = text ? itemHead(text) : null
+              const art = text ? jewelArt(head!.name, head!.base || head!.name, text) : undefined
+              return (
+                <div key={p.sim} className={`inv-slot small jewel ${head ? 'filled' : ''}`} style={{ backgroundImage: `url(${slotFrame})` }}>
+                  {art && <img className="inv-gem" src={art} alt="" />}
+                  {head && !jewels.used.has(p.sim) && <span className="inv-loose" title="Not in a socket yet, so it isn't counted. Press Passive tree and click a jewel socket.">Unused</span>}
+                  {tools(p, text)}
+                  {head && (
+                    <div className={`inv-item r-${head.rarity}`}>
+                      <span>{head.name}</span>
+                    </div>
+                  )}
+                  {text && (
+                    <div className="inv-tip">
+                      <div className="inv-tip-title">{p.label}</div>
+                      <pre className={`inv-tip-item r-${head!.rarity}`}>{text}</pre>
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      )}
       <div className="muted small inv-help">
         <img src={planner} alt="" className="inv-help-icon" /> gear notes for the game's Build Planner (saved with the build). Top right of each slot: create an item, paste one you copied in game, or pick a unique. Those items are only for the DPS simulator and are kept beside the build.
       </div>
@@ -203,6 +233,38 @@ export default function SimInventory({ api, slots, onNotes }: { api: SimApi; slo
       {uniqueFor && <UniqueDialog place={uniqueFor} onPick={async (u) => (await api.setItem(uniqueFor.sim, u.text), setUniqueFor(null))} onClose={() => setUniqueFor(null)} />}
     </div>
   )
+}
+
+// ---------------------------------------------------------------- jewels
+
+/** One slot per jewel socket the tree has now (unsaved changes there included), and any jewels beyond that. */
+function useJewels(file: string, items: Record<string, string>): { places: Place[]; open: number; used: Set<string> } {
+  const [on, setOn] = useState<{ open: string[]; sockets: Record<string, string> }>({ open: [], sockets: {} })
+  const mine = Object.keys(items).filter(isJewelSlot)
+  // Voices, and an item that allocates a socket, change how many there are
+  const key = Object.entries(items).filter(([slot, t]) => isJewelSlot(slot) || /^Allocates /im.test(t)).map(([slot, t]) => slot + t).join()
+  useEffect(() => {
+    let live = true
+    let run = 0
+    const load = async () => {
+      const mineRun = ++run
+      const r = await window.poe.tree.jewels(file)
+      if (live && r.ok && mineRun === run) setOn(r.data)
+    }
+    void load()
+    const again = (p: unknown) => (p as { file: string }).file === file && void load()
+    const off = [window.poe.on('tree:draft', again), window.poe.on('tree:saved', again), window.poe.on('sim:changed', again)]
+    return () => {
+      live = false
+      off.forEach((f) => f())
+    }
+  }, [file, key])
+  const used = new Set(on.open.map((id) => on.sockets[id]).filter((slot) => slot && items[slot]))
+  // as many as there are sockets, counting from 1; jewels already made always show
+  const slots = new Set(mine)
+  for (let i = 1; slots.size < on.open.length && i < 100; i++) slots.add(`Jewel ${i}`)
+  const places = [...slots].sort((a, b) => jewelNumber(a) - jewelNumber(b)).map((sim): Place => ({ sim, label: sim, id: sim, bases: 'Jewel', x: 0, y: 0, w: 0, h: 0, small: true }))
+  return { places, open: on.open.length, used }
 }
 
 // ---------------------------------------------------------------- gear notes
@@ -235,15 +297,17 @@ function UniqueDialog({ place, onPick, onClose }: { place: Place; onPick: (u: Si
   const [all, setAll] = useState<SimUnique[] | null>(null)
   const [bases, setBases] = useState<Set<string> | null>(null)
   const [q, setQ] = useState('')
+  const [chosen, setChosen] = useState<SimUnique | null>(null) // a jewel that comes in several versions
   useEffect(() => {
     window.poe.sim.uniques('').then((r) => setAll(r.ok ? r.data : []))
-    window.poe.sim.bases(place.sim).then((r) => setBases(new Set(r.ok ? r.data.map((b) => b.name) : [])))
+    window.poe.sim.bases(place.bases ?? place.sim).then((r) => setBases(new Set(r.ok ? r.data.map((b) => b.name) : [])))
   }, [place.sim])
   const list = useMemo(() => {
-    const l = (all ?? []).filter((u) => !bases || bases.has(u.base))
+    const l = (all ?? []).filter((u) => !bases || bases.has(u.base) || (place.bases && u.base === 'Timeless Jewel'))
     const s = q.trim().toLowerCase()
     return s ? l.filter((u) => u.name.toLowerCase().includes(s) || u.base.toLowerCase().includes(s)) : l
   }, [all, bases, q])
+  if (chosen) return <VariantDialog unique={chosen} onPick={onPick} onBack={() => setChosen(null)} onClose={onClose} />
   return (
     <GameDialog title={`Unique ${place.label}`} onClose={onClose}>
       <input className="input" placeholder="Search uniques" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -251,11 +315,46 @@ function UniqueDialog({ place, onPick, onClose }: { place: Place; onPick: (u: Si
         {(all === null || bases === null) && <div className="muted small">Loading…</div>}
         {all !== null && bases !== null && list.length === 0 && <div className="muted small">No uniques for this slot{q ? ' match' : ''}.</div>}
         {list.map((u) => (
-          <button key={u.name + u.base} className="gd-row" onClick={() => onPick(u)}>
+          <button key={u.name + u.base} className="gd-row" onClick={() => (place.bases && variantsOf(u.text).names.length > 1 ? setChosen(u) : onPick(u))}>
             <span className="unique-name">{u.name}</span>
             <span className="muted small">{u.base}</span>
           </button>
         ))}
+      </div>
+    </GameDialog>
+  )
+}
+
+/** The versions a unique comes in ("Variant: Medium Ring") and which are picked ("Selected Variant: 4"). */
+function variantsOf(text: string): { names: string[]; picks: { line: string; at: number }[] } {
+  return {
+    names: [...text.matchAll(/^Variant: (.+?)\s*$/gm)].map((m) => m[1]),
+    picks: [...text.matchAll(/^(Selected (?:Alt )?Variant(?: \w+)?): (\d+)\s*$/gm)].map((m) => ({ line: m[1], at: Number(m[2]) }))
+  }
+}
+const pickVariant = (text: string, line: string, at: string) => text.replace(new RegExp(`^${line}: \\d+`, 'm'), `${line}: ${at}`)
+/** Path of Building's own "everything at once" entry, not a jewel you can have. */
+const testOnly = (name = '') => /test variant|^everything/i.test(name)
+
+function VariantDialog({ unique, onPick, onBack, onClose }: { unique: SimUnique; onPick: (u: SimUnique) => void; onBack: () => void; onClose: () => void }) {
+  const [text, setText] = useState(() => {
+    const { names, picks } = variantsOf(unique.text)
+    return picks.reduce((t, p) => (testOnly(names[p.at - 1]) ? pickVariant(t, p.line, '1') : t), unique.text)
+  })
+  const { names, picks } = variantsOf(text)
+  const options = names.map((label, k) => ({ value: String(k + 1), label })).filter((o) => !testOnly(o.label))
+  return (
+    <GameDialog title={unique.name} onClose={onClose}>
+      <div className="muted small">This jewel comes in several versions. Choose {picks.length > 1 ? 'its modifiers' : 'yours'}.</div>
+      {picks.map((p, i) => (
+        <label key={p.line} className="gd-field">
+          <span className="stat-label">{picks.length > 1 ? `Modifier ${i + 1}` : 'Version'}</span>
+          <GameSelect value={String(p.at)} title={p.line} placeholder="Choose" groups={[{ label: '', options }]} onChange={(v) => v && setText((t) => pickVariant(t, p.line, v))} />
+        </label>
+      ))}
+      <div className="gd-actions">
+        <button className="btn small" onClick={onBack}>Back</button>
+        <button className="btn small primary" onClick={() => onPick({ ...unique, text })}>Save to slot</button>
       </div>
     </GameDialog>
   )
@@ -308,7 +407,7 @@ function ItemCreator({ place, text, onSave, onClose }: { place: Place; text?: st
   const [check, setCheck] = useState<SimItemCheck | null>(null)
 
   useEffect(() => {
-    window.poe.sim.bases(place.sim).then((r) => setBases(r.ok ? r.data : []))
+    window.poe.sim.bases(place.bases ?? place.sim).then((r) => setBases(r.ok ? r.data : []))
   }, [place.sim])
   useEffect(() => {
     if (!base) return setPool(null)
@@ -316,13 +415,15 @@ function ItemCreator({ place, text, onSave, onClose }: { place: Place; text?: st
     window.poe.sim.mods(base.name, ilvl).then((r) => setPool(r.ok ? r.data.groups : []))
   }, [base, ilvl])
 
-  const limit = rarity === 'Rare' ? 3 : rarity === 'Magic' ? 1 : 0
+  const most = (r: string) => (r === 'Rare' ? (place.bases ? 2 : 3) : r === 'Magic' ? 1 : 0) // rare jewels hold two and two
+  const limit = most(rarity)
   const crafted = useMemo(() => {
     if (!base) return ''
     const out = [`Rarity: ${rarity}`]
     if (rarity === 'Rare') out.push(name.trim() || 'Simulated Item')
     out.push(base.name, '--------')
-    if (quality > 0) out.push(`Quality: +${quality}%`, '--------')
+    if (quality > 0 && !place.bases) out.push(`Quality: +${quality}%`, '--------')
+    if (base.subType === 'Radius') out.push('Radius: Small', '--------')
     out.push(`Item Level: ${ilvl}`)
     if (base.implicit) out.push('--------', ...base.implicit.split('\n').map((l) => `${fill(l)} (implicit)`))
     const mods = chosen.flatMap(tierLines)
@@ -343,7 +444,7 @@ function ItemCreator({ place, text, onSave, onClose }: { place: Place; text?: st
   const byType = useMemo(() => {
     const list = bases ?? []
     const kinds = new Set(list.map((b) => b.type))
-    const label = (b: SimBase) => (b.attr ? (kinds.size > 1 ? `${b.type}: ${b.attr} base` : `${b.attr} base`) : b.type)
+    const label = (b: SimBase) => b.subType === 'Radius' ? 'Time-Lost jewels' : place.bases ? 'Jewels' : (b.attr ? (kinds.size > 1 ? `${b.type}: ${b.attr} base` : `${b.attr} base`) : b.type)
     const rank = (b: SimBase) => (b.attr ? ATTR_ORDER.indexOf(b.attr) : -1)
     const m = new Map<string, SimBase[]>()
     for (const b of [...list].sort((x, y) => x.type.localeCompare(y.type) || rank(x) - rank(y))) m.set(label(b), [...(m.get(label(b)) ?? []), b])
@@ -389,7 +490,7 @@ function ItemCreator({ place, text, onSave, onClose }: { place: Place; text?: st
               <div className="gd-grid">
                 <label className="gd-field">
                   <span className="stat-label">Rarity</span>
-                  <select className="input" value={rarity} onChange={(e) => { const r = e.target.value as typeof rarity; setRarity(r); const lim = r === 'Rare' ? 3 : r === 'Magic' ? 1 : 0; setChosen((c) => c.filter((m, i) => c.slice(0, i + 1).filter((x) => x.group.type === m.group.type).length <= lim)) }}>
+                  <select className="input" value={rarity} onChange={(e) => { const r = e.target.value as typeof rarity; setRarity(r); const lim = most(r); setChosen((c) => c.filter((m, i) => c.slice(0, i + 1).filter((x) => x.group.type === m.group.type).length <= lim)) }}>
                     <option>Normal</option>
                     <option>Magic</option>
                     <option>Rare</option>
@@ -401,12 +502,14 @@ function ItemCreator({ place, text, onSave, onClose }: { place: Place; text?: st
                     {Array.from({ length: 100 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}
                   </select>
                 </label>
-                <label className="gd-field">
-                  <span className="stat-label">Quality</span>
-                  <select className="input" value={quality} onChange={(e) => setQuality(Number(e.target.value))}>
-                    {Array.from({ length: 21 }, (_, i) => i).map((n) => <option key={n} value={n}>{n}%</option>)}
-                  </select>
-                </label>
+                {!place.bases && (
+                  <label className="gd-field">
+                    <span className="stat-label">Quality</span>
+                    <select className="input" value={quality} onChange={(e) => setQuality(Number(e.target.value))}>
+                      {Array.from({ length: 21 }, (_, i) => i).map((n) => <option key={n} value={n}>{n}%</option>)}
+                    </select>
+                  </label>
+                )}
                 {rarity === 'Rare' && (
                   <label className="gd-field wide">
                     <span className="stat-label">Name</span>
@@ -431,7 +534,7 @@ function ItemCreator({ place, text, onSave, onClose }: { place: Place; text?: st
                       placeholder={pool ? `No ${type.toLowerCase()}` : 'Loading…'}
                       empty={`No ${type.toLowerCase()}`}
                       title={`${type} ${at + 1}`}
-                      groups={[{ label: '', options: (pool ?? []).filter((g) => g.type === type && !taken.has(g.key)).map((g) => ({ value: g.key, label: modLabel(g.tiers[g.tiers.length - 1].lines, g.label), note: `${g.tiers.length} tiers` })) }]}
+                      groups={[{ label: '', options: (pool ?? []).filter((g) => g.type === type && !taken.has(g.key)).map((g) => ({ value: g.key, label: modLabel(g.tiers[g.tiers.length - 1].lines, g.label).replace(/^(Small|Notable) Passive Skills in Radius also grant /, '$1 passives: '), note: `${g.tiers.length} tiers` })) }]}
                       onChange={(v) => pickMod(type, at, v)}
                     />
                   </div>

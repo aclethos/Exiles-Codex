@@ -48,12 +48,67 @@ export interface TreeNodeView {
   asc?: string // ascendancy internal id, e.g. "Ranger1"; absent for the main tree
   ws?: boolean // weapon-set points only
   /** Different name/stats for some classes or ascendancies (keyed by class or ascendancy name). */
-  options?: Record<string, { name: string; stats: string[] }>
+  options?: Record<string, { name: string; stats: string[]; icon?: string }>
+  /** Art, as names in the app's own atlas (assets/game/tree/atlas.json). */
+  icon?: string
+  frame?: [string, string, string] // allocated, on the path, not allocated; absent = the usual frame for its kind
+  fx?: string // pattern that lights up behind it
+  flavour?: string
+  needs?: number[] // only on the tree while all of these are allocated (Oracle's hidden passives)
+  socket?: boolean // a notable that also holds a jewel (Lich)
+  granted?: number // a socket opened by something else: 1-5 by the Voices jewel, 0 by gear ("Allocates …")
+}
+
+/** What a jewel is and does, read by Path of Building. */
+export interface JewelInfo {
+  ok: boolean
+  name: string
+  base: string
+  rarity: string // "RARE", "UNIQUE"…
+  subType?: string // "Radius" (Time-Lost) or "Timeless"
+  limit?: number
+  lines: string[]
+  unknown: string[] // lines Path of Building doesn't count
+  radius?: { inner: number; outer: number } // tree units; inner is above 0 for a ring
+  free?: boolean // passives in the radius need no connection (Controlled Metamorphosis)
+  around?: string[] // keystones (lower case) the radius is around, instead of the socket (From Nothing)
+  start?: string // class whose starting point it opens (Split Personality)
+  conquered?: { by: 'kalguur' | 'abyss'; keystone?: JewelPassive; small?: JewelPassive; attribute?: string }
+}
+export interface JewelPassive {
+  name: string
+  stats: string[]
+  icon: string
+}
+/** A build's jewels, and where they sit on the tree. */
+export interface BuildJewels {
+  items: { slot: string; text: string }[]
+  sockets: Record<string, string> // passive id -> jewel slot
+  gear: string[] // items that allocate a passive
+  open: string[] // sockets the build has now, the tree window's unsaved changes included
+}
+
+/** What an attribute passive can grant. */
+export interface TreeAttribute {
+  name: string // "Strength"
+  stats: string[]
+  icon: string
+  needs?: number[] // any one of these allocated unlocks it (Pathfinder's Traveller's Wisdom)
+}
+
+/** A pattern drawn behind a cluster; it lights up when one of its passives is allocated. */
+export interface TreeImage {
+  x: number
+  y: number
+  fx: string
+  of: number[]
+  needs?: number[]
 }
 
 export interface TreeEdge {
   a: number
   b: number
+  planned?: boolean // the game draws it in its second line style
   arc?: { r: number; sweep: 0 | 1 } // drawn along an orbit instead of a straight line
 }
 
@@ -71,7 +126,8 @@ export interface TreeLayout {
   classes: { name: string; root: number }[]
   ascendancies: TreeAscendancy[]
   bounds: { minX: number; minY: number; maxX: number; maxY: number }
-  attributes: Record<string, number> // Strength 0, Dexterity 1, Intelligence 2
+  attributes: TreeAttribute[]
+  images: TreeImage[]
 }
 
 /** User-made categories per base class, and which category each build file is in. */
@@ -140,6 +196,10 @@ export interface SimFile {
   mainSkill?: number // PoB socket group index; empty = the strongest
   buffs?: Record<string, boolean> // buff skills the player ticked or unticked, by name; the rest keep their default
   items: Record<string, string> // PoB slot name -> item text as the game copies it (Ctrl+C)
+  /** What each attribute passive grants, by .build passive id. The game's own file has no place for it. */
+  attributes?: Record<string, string>
+  /** Which jewel is in which socket of the tree: .build passive id -> "Jewel 1". */
+  sockets?: Record<string, string>
   /** A whole build pasted from Path of Building or PoB Redux, used instead of the above when "use" is on. */
   pob?: { xml: string; name: string; use: boolean; at: number }
 }
@@ -161,6 +221,8 @@ export interface SimBuff {
 }
 
 export interface SimResult {
+  /** worked out with the tree window's unsaved changes */
+  draft?: boolean
   source: 'build' | 'pob'
   name: string
   level: number
@@ -602,6 +664,9 @@ export interface UpdateStatus {
 export type PoeEvent =
   | 'update:status'
   | 'builds:changed'
+  | 'tree:saved'
+  | 'tree:draft'
+  | 'sim:changed'
   | 'filters:changed'
   | 'overlay:shown'
   | 'holdings:changed'
@@ -643,8 +708,17 @@ export interface PoeApi {
   gems: { data(): Promise<Result<GemData>> }
   tree: {
     layout(): Promise<Result<TreeLayout>>
-    /** Opens the passive tree editor window for a build file. */
-    open(file: string): Promise<Result<void>>
+    /** The attribute chosen on each attribute passive of a build, by passive id. */
+    attributes(file: string): Promise<Result<Record<string, string>>>
+    /** The build's jewels (made in the gear section) and which socket each is in. */
+    jewels(file: string): Promise<Result<BuildJewels>>
+    jewelInfo(texts: string[]): Promise<Result<(JewelInfo | null)[]>>
+    /** Saves the build, its attribute choices and its socketed jewels together. */
+    save(file: string, build: BuildFile, attributes: Record<string, string>, sockets: Record<string, string>): Promise<Result<{ file: string }>>
+    /** Unsaved changes, so the simulator can count them (null when there are none). Nothing is written. */
+    draft(file: string, draft: { ascendancy: string; passives: { id: string; weapon_set?: number }[]; attributes: Record<string, string>; sockets: Record<string, string> } | null): Promise<Result<void>>
+    /** Opens the passive tree editor window for a build file; beside: next to the panel, which stays open. */
+    open(file: string, beside?: boolean): Promise<Result<void>>
   }
   hide(): Promise<Result<void>>
   settings: {
@@ -804,7 +878,7 @@ export interface PoeApi {
     back(): Promise<Result<void>>
     /** An editor's Start menu: close this window and hand the controller back to the panel. */
     closeWindow(): Promise<Result<void>>
-    status(): Promise<Result<{ connected: boolean; active: boolean; mode: boolean }>>
+    status(): Promise<Result<{ connected: boolean; active: boolean; mode: boolean; swap: boolean }>>
   }
   on(event: PoeEvent, cb: (payload?: unknown) => void): () => void
 }

@@ -7,7 +7,8 @@
 //   X                    right-click
 //   LB / RB              previous / next tab        LT / RT   inner tabs (act tabs, filter sections), else page up / down
 //   right stick          scroll (zoom on the passive tree)
-//   left stick click     switch to a free cursor (the passive tree starts with it) and back
+//   right stick click    switch to a free cursor (the passive tree starts with it) and back
+//   left stick click     the same; with the tree open beside the panel, swaps between them (main process)
 //   Menu                 settings
 // Clicks, hovers and scrolls are real input sent to this window by the main process, so every
 // feature reacts exactly as it does to the mouse.
@@ -30,6 +31,7 @@ let pad: Pad = NEUTRAL
 let active = false // this window is the one the controller drives
 let connected = false
 let padMode = false // opened with the controller (or used since); else the mouse owns the window
+let swap = false // the passive tree is open beside the panel: left stick click swaps
 let cur: HTMLElement | null = null
 /** A busy area (the War Map, marked data-pad-zone) is one stop until A enters it; B leaves it. */
 let zone: HTMLElement | null = null
@@ -40,6 +42,7 @@ let held: { x: number; y: number; right?: boolean } | null = null
 let lastT = 0
 let running = false
 let ringOn = false
+let from0: DOMRect | null = null // where the free cursor was when the D-pad took over
 let lastInput = 0
 const notch = { x: 0, y: 0 }
 const rep: Record<Dir, number> = { up: 0, down: 0, left: 0, right: 0 }
@@ -205,6 +208,7 @@ function scrollBox(e: Element, dir: Dir): HTMLElement | null {
 
 function focus(e: HTMLElement): void {
   cur = e
+  from0 = null
   free = false
   ringOn = true
   e.scrollIntoView({ block: 'nearest', inline: 'nearest' })
@@ -270,6 +274,7 @@ function move(dir: Dir): void {
   if (!list.length && !scrollToward(dir)) return
   let from: DOMRect
   if (cur && document.contains(cur) && seen(cur)) from = cur.getBoundingClientRect()
+  else if (from0) from = from0
   else {
     // Nothing highlighted yet: start on the open tab, as the game does.
     if (!cur) {
@@ -457,7 +462,7 @@ function onButtons(now: Pad, was: Pad): void {
     dispatchEvent(ev)
     if (!ev.defaultPrevented) document.querySelector<HTMLElement>('[data-pad-menu]')?.click()
   }
-  if (down & BTN.ls) {
+  if (down & (BTN.ls | BTN.rs)) {
     free = !free
     if (free) {
       const p = cur && document.contains(cur) ? mid(cur.getBoundingClientRect()) : { x: innerWidth / 2, y: innerHeight / 2 }
@@ -565,7 +570,8 @@ function frame(t: number): void {
   lastT = t
   if (!active) {
     running = false
-    lastT = 0
+    lastT = zoomV = 0
+    stick = null
     return draw()
   }
   const dirs = heldDirs()
@@ -578,7 +584,11 @@ function frame(t: number): void {
     if (rep[d] && t < rep[d]) continue
     const first = !rep[d]
     rep[d] = t + (first ? 380 : 110)
-    if ((pad.b & (BTN.up | BTN.down | BTN.left | BTN.right)) && free) free = false // the D-pad always snaps
+    if ((pad.b & (BTN.up | BTN.down | BTN.left | BTN.right)) && free) {
+      free = false // the D-pad always snaps, to what is next to the cursor
+      cur = null
+      from0 = new DOMRect(cx, cy, 1, 1)
+    }
     if ((d === 'left' || d === 'right') && cur && document.contains(cur) && cur.matches('select, input[type=range]')) adjust(cur, d === 'right' ? 1 : -1)
     else move(d)
   }
@@ -595,10 +605,26 @@ function frame(t: number): void {
     edgePan(px, py, vx, vy, dt)
     send({ type: 'move', x: cx, y: cy, held: Boolean(held) })
   }
-  // right stick: scroll where the highlight (or cursor) is
-  if (pad.rx || pad.ry) {
+  // right stick on a map: zoom, a little every frame, easing in and out of speed
+  // (what it is on when first pushed keeps it until it is let go: a list scrolling away under the
+  // highlight doesn't turn into zooming the map behind it)
+  if (!pad.rx && !pad.ry) {
+    if (!zoomV) stick = null
+  } else if (!stick || (!stick.pushed && zoomV)) stick = { map: zoomMap(), at: scrollPoint(), pushed: true }
+  if (stick) stick.pushed = Boolean(pad.rx || pad.ry)
+  const map = stick?.map ?? null
+  const spot = free || !stick ? scrollPoint() : stick.at
+  const want = map ? Math.sign(pad.ry) * Math.pow(Math.abs(pad.ry) / 100, 1.6) * 1.9 : 0
+  zoomV += (want - zoomV) * (1 - Math.exp(-dt / 0.09))
+  if (!want && Math.abs(zoomV) < 0.01) zoomV = 0
+  if (map && zoomV) {
     lastInput = t
-    const p = scrollPoint()
+    map.dispatchEvent(new CustomEvent('pad-zoom', { detail: { k: Math.exp(-zoomV * dt), ...spot } }))
+  }
+  // right stick elsewhere: scroll where the highlight (or cursor) is
+  if (!map && (pad.rx || pad.ry)) {
+    lastInput = t
+    const p = spot
     const k = (v: number) => Math.sign(v) * Math.pow(Math.abs(v) / 100, 1.6) * 1500 * dt
     if (!free) send({ type: 'wheel', ...p, dx: -k(pad.rx), dy: k(pad.ry) })
     else {
@@ -615,7 +641,7 @@ function frame(t: number): void {
     }
   }
   draw()
-  const busy = dirs.size || pad.lx || pad.ly || pad.rx || pad.ry || held
+  const busy = dirs.size || pad.lx || pad.ly || pad.rx || pad.ry || held || zoomV
   if (busy || t - lastInput < 6000) requestAnimationFrame(frame)
   else {
     running = false
@@ -643,6 +669,19 @@ function edgePan(px: number, py: number, vx: number, vy: number, dt: number): vo
   if (dx || dy) box.dispatchEvent(new CustomEvent('pad-pan', { detail: { dx: dx * dt * 0.75, dy: dy * dt * 0.75 } }))
 }
 
+/** The map the right stick zooms (the passive tree): the one the cursor or highlight is on. Over a
+ *  list or panel on top of it the stick scrolls instead. */
+let zoomV = 0
+let stick: { map: HTMLElement | null; at: { x: number; y: number }; pushed: boolean } | null = null
+function zoomMap(): HTMLElement | null {
+  const box = document.querySelector<HTMLElement>('[data-pad-pan]')
+  if (!box || document.querySelector('.em-backdrop')) return null
+  const p = scrollPoint()
+  const at = document.elementFromPoint(p.x, p.y)
+  for (let e = at; e && e !== box; e = e.parentElement) if (scrollsY(e)) return null
+  return at && box.contains(at) ? box : null
+}
+
 function wake(): void {
   if (running) return
   running = true
@@ -662,8 +701,9 @@ export function startPad(): void {
     onButtons(pad, was)
     wake()
   })
-  const onStatus = (s: { connected: boolean; active: boolean; mode: boolean }): void => {
-    const changed = s.connected !== connected || s.mode !== padMode
+  const onStatus = (s: { connected: boolean; active: boolean; mode: boolean; swap: boolean }): void => {
+    const changed = s.connected !== connected || s.mode !== padMode || s.swap !== swap
+    swap = s.swap
     padMode = s.mode
     if (!padMode) ringOn = false
     connected = s.connected
@@ -673,7 +713,7 @@ export function startPad(): void {
     else draw()
     if (changed) listeners.forEach((l) => l())
   }
-  window.poe.on('pad:status', (p) => onStatus(p as { connected: boolean; active: boolean; mode: boolean }))
+  window.poe.on('pad:status', (p) => onStatus(p as { connected: boolean; active: boolean; mode: boolean; swap: boolean }))
   window.poe.pad.status().then((r) => r.ok && onStatus(r.data))
   // The real mouse takes over: hide the highlight until the controller moves it again.
   addEventListener('mousemove', (e) => {
@@ -693,6 +733,14 @@ export function usePadConnected(): boolean {
   return useSyncExternalStore(
     (l) => (listeners.add(l), () => listeners.delete(l)),
     () => connected && padMode
+  )
+}
+
+/** True while left stick click swaps between the panel and the passive tree beside it. */
+export function usePadSwap(): boolean {
+  return useSyncExternalStore(
+    (l) => (listeners.add(l), () => listeners.delete(l)),
+    () => connected && padMode && swap
   )
 }
 

@@ -74,9 +74,58 @@ function IsSubScriptRunning() return false end
 function Deflate() return nil end
 function Inflate() return nil end
 
+-- Time-Lost jewels, where this version of Path of Building falls short. Changed as its files are read; a
+-- line that is no longer there is left alone:
+--  - "25% reduced Effect of Small Passive Skills in Radius" (it comes with "Upgrades Radius to Large") is skipped
+--  - a passive takes only the first of several jewels whose circles overlap, and only the last effect on it
+--  - after a jewel changed, the first passive is worked out with the old one
+local fixes = {
+  ["Modules/ModParser.lua"] = {
+    { '\t["^(%w+) Passive Skills in Radius also grant (.*)$"] =', [[
+	["(%d+)%% reduced Effect of Small Passive Skills in Radius$"] = function(num)
+		return function(node, out, data)
+			if node and node.type == "Normal" and not node.isAttribute then
+				out:NewMod("JewelSmallPassiveSkillEffect", "INC", -tonumber(num), data.modSource, { type = "GlobalEffect", effectType = "Global", unscalable = true })
+			end
+		end
+	end,
+	["^(%w+) Passive Skills in Radius also grant (.*)$"] =]] },
+  },
+  ["Modules/CalcSetup.lua"] = {
+    { "localSmallIncEffect = mod.value", "localSmallIncEffect = localSmallIncEffect + mod.value" },
+    { "localNotableIncEffect = mod.value", "localNotableIncEffect = localNotableIncEffect + mod.value" },
+    { "if (incSmallPassiveSkill + localSmallIncEffect) > 0 and", "if (incSmallPassiveSkill + localSmallIncEffect) ~= 0 and" },
+    { "\tlocal localSmallIncEffect = 0\n", "\tlocal localSmallIncEffect, counted = 0, {}\n" },
+    { 'elseif node.type == "Normal" or node.type == "Notable" then\n', 'elseif (node.type == "Normal" or node.type == "Notable") and not counted[rad.nodeId] then\n\t\t\t\tcounted[rad.nodeId] = true\n' },
+    { "\t\t\t\t\trefreshJewelStatCache(env)\n", "\t\t\t\t\trefreshJewelStatCache(env)\n\t\t\t\t\tcache = GlobalCache.cachedData[env.mode].radiusJewelData[rad.nodeId]\n" },
+    { "modList:CopyList(cache.notableModList)\n\t\t\t\tend\n\t\t\t\tbreak\n", "modList:CopyList(cache.notableModList)\n\t\t\t\tend\n" },
+  },
+}
+companion_fixes = {} -- how often each was found, for the self-test
+local function loadFile(fileName)
+  local list = fixes[fileName]
+  local f = list and io.open(fileName, "rb")
+  if not f then return loadfile(fileName) end
+  local s = f:read("*a"):gsub("\r\n", "\n"); f:close()
+  for _, x in ipairs(list) do
+    local out, from, n = {}, 1, 0
+    while true do
+      local a, b = s:find(x[1], from, true)
+      if not a then break end
+      out[#out + 1] = s:sub(from, a - 1) .. x[2]
+      from, n = b + 1, n + 1
+    end
+    s = table.concat(out) .. s:sub(from)
+    companion_fixes[#companion_fixes + 1] = n
+  end
+  return loadstring(s, "@" .. fileName)
+end
+
+package.preload["Modules.CalcSetup"] = function(...) return assert(loadFile("Modules/CalcSetup.lua"))(...) end
+
 function LoadModule(fileName, ...)
   if not fileName:match("%.lua$") then fileName = fileName .. ".lua" end
-  local func, err = loadfile(fileName)
+  local func, err = loadFile(fileName)
   if not func then error("LoadModule() error loading '" .. fileName .. "': " .. tostring(err)) end
   return func(...)
 end
@@ -111,6 +160,7 @@ runCallback("OnInit")
 runCallback("OnFrame")
 local main = mainObject.main
 companion_launch = mainObject -- for inspecting the engine from a test harness
+modLib.parseModCache["25% reduced Effect of Small Passive Skills in Radius"] = nil -- remembered as unreadable; see fixes
 if mainObject.promptMsg then error("Path of Building failed to start: " .. tostring(mainObject.promptMsg)) end
 
 local json = require("dkjson")
@@ -169,12 +219,46 @@ local function spiritInfo(out)
   return { total = tonumber(out.Spirit), required = sum, list = list }
 end
 
+-- Effective hit pool against each damage type: Path of Building's own (a hit of mixed types), worked out again
+-- with a hit of the same size that is all one type. Only its survival step runs again, on a copy of its results.
+-- 0 stands for no limit (immune).
+local DAMAGE_TYPES = { "Physical", "Fire", "Cold", "Lightning", "Chaos" }
+local function ehpByType()
+  local env = build.calcsTab and build.calcsTab.mainEnv
+  local player = env and env.player
+  if not (player and player.output and tonumber(player.output.TotalEHP)) then return nil end
+  local input, output, breakdown = env.configInput, player.output, player.breakdown
+  local shift, dotShift = player.damageShiftTable, player.damageOverTimeShiftTable
+  local size = 0
+  for _, t in ipairs(DAMAGE_TYPES) do
+    local k = "enemy" .. t .. "Damage"
+    size = size + (tonumber(input[k]) or tonumber(env.configPlaceholder[k]) or 0)
+  end
+  if size <= 0 then return nil end
+  local out = {}
+  local ok = pcall(function()
+    for _, only in ipairs(DAMAGE_TYPES) do
+      env.configInput = setmetatable({}, { __index = input })
+      for _, t in ipairs(DAMAGE_TYPES) do env.configInput["enemy" .. t .. "Damage"] = t == only and size or 0 end
+      player.output, player.breakdown = copyTable(output, true), nil
+      player.damageShiftTable, player.damageOverTimeShiftTable = {}, {}
+      build.calcsTab.calcs.buildDefenceEstimations(env, player)
+      local n = tonumber(player.output.TotalEHP)
+      out[only] = n and n == n and (n < 1e9 and n or 0) or nil
+    end
+  end)
+  env.configInput, player.output, player.breakdown = input, output, breakdown
+  player.damageShiftTable, player.damageOverTimeShiftTable = shift, dotShift
+  return ok and out or nil
+end
+
 function handlers.stats()
   local out = build.calcsTab and build.calcsTab.mainOutput or {}
   local stats = {}
   for _, k in ipairs(OUTPUT_KEYS) do
     if type(out[k]) == "number" then stats[k] = out[k] end
   end
+  for t, n in pairs(ehpByType() or {}) do stats[t .. "EHP"] = n end
   local skills = {}
   local main = build.mainSocketGroup
   for i, group in ipairs(build.skillsTab and build.skillsTab.socketGroupList or {}) do
@@ -217,21 +301,49 @@ function handlers.simulate(req)
   for id, node in pairs(spec.nodes) do
     if node.stringId then byString[node.stringId] = id end
   end
-  local hashes, weaponSets, missing = {}, {}, 0
+  local hashes, weaponSets, missing, attributes = {}, {}, 0, {}
   for _, p in ipairs(req.passives or {}) do
     local id = byString[p.id]
     if id then
       hashes[#hashes + 1] = id
       if p.weapon_set and p.weapon_set > 0 then weaponSets[id] = p.weapon_set end
+      if p.attribute then attributes[id] = p.attribute end
     else missing = missing + 1 end
+  end
+  -- jewels first: which passives stay allocated can depend on them (Controlled Metamorphosis, Split Personality)
+  local itemsTab = build.itemsTab
+  local socketed = {}
+  for _, j in ipairs(req.jewels or {}) do
+    local id = byString[j.socket]
+    local okItem, item = pcall(function() return new("Item"):Item(j.text) end)
+    if not (okItem and item and item.base and item.type == "Jewel") then
+      warn("Path of Building could not read the jewel " .. tostring(j.name))
+    elseif not id or not itemsTab.sockets[id] then
+      warn(tostring(j.name) .. ": its socket is not in Path of Building's tree")
+    elseif not itemsTab:IsItemValidForSlot(item, "Jewel " .. id) then
+      warn(item.name .. " cannot go in the socket it is in, so it is not counted")
+    else
+      itemsTab:AddItem(item, true)
+      socketed[id] = item.id
+      spec.jewels[id] = item.id
+    end
   end
   if missing > 0 then warn(missing .. " passive(s) are not in Path of Building's tree") end
   local who = req.ascendancy ~= "" and req.ascendancy or req.className
   local ok, err = pcall(function()
     spec:ImportFromNodeList(who, nil, nil, 0, hashes, weaponSets, {}, {}, latestTreeVersion)
+    -- attribute passives: what the player chose on each (one without a choice grants nothing)
+    if next(attributes) then
+      for id, name in pairs(attributes) do
+        local index = spec:GetAttributeIndexForNodeId(id, name)
+        if index > 0 then spec:SwitchAttributeNode(id, index) end
+      end
+      spec:BuildAllDependsAndPaths()
+    end
   end)
   if not ok then warn("Passive tree: " .. tostring(err)) end
   build.treeTab:SetActiveSpec(build.treeTab.activeSpec)
+  for id, itemId in pairs(socketed) do itemsTab.sockets[id]:SetSelItemId(itemId) end
 
   -- skills: .build gem ids are PoB's gem ids
   local skillsTab = build.skillsTab
@@ -265,7 +377,6 @@ function handlers.simulate(req)
   end
 
   -- gear: item text as the game copies it (Ctrl+C), in PoB's slot names
-  local itemsTab = build.itemsTab
   for _, it in ipairs(req.items or {}) do
     local slot = itemsTab.slots[it.slot]
     if not slot then warn("Unknown slot " .. tostring(it.slot))
@@ -290,8 +401,60 @@ function handlers.simulate(req)
   else
     res = handlers.scan(tonumber(req.mainSkill), req.buffs)
   end
+  local env = build.calcsTab.mainEnv
+  for _, name in ipairs(env and env.itemWarnings and env.itemWarnings.jewelLimitWarning or {}) do
+    warn("Only so many " .. tostring(name) .. " jewels can work at once: the extra ones are not counted")
+  end
   res.warnings = warnings
   return res
+end
+
+-- What jewels are and do, for the tree window: texts in, one answer each.
+local function legionNode(id)
+  for _, n in ipairs(build.spec.tree.legion.nodes) do
+    if n.id == id then return { name = n.dn, stats = n.sd, icon = n.icon } end
+  end
+end
+function handlers.jewels(req)
+  local out = {}
+  for i, text in ipairs(req.texts or {}) do
+    local okItem, item = pcall(function() return new("Item"):Item(text) end)
+    if not (okItem and item and item.base and item.type == "Jewel") then out[i] = { ok = false }
+    else
+      local j = { ok = true, name = item.title or item.name, base = item.baseName, rarity = item.rarity, subType = item.base.subType, limit = item.limit, lines = {}, unknown = {} }
+      for _, list in ipairs({ item.implicitModLines, item.explicitModLines }) do
+        for _, ml in ipairs(list or {}) do
+          if item:CheckModLineVariant(ml) then
+            local line = ml.range and itemLib.applyRange(ml.line, ml.range, ml.valueScalar) or ml.line
+            j.lines[#j.lines + 1] = line
+            if ml.extra then j.unknown[#j.unknown + 1] = line end
+          end
+        end
+      end
+      local rad = item.jewelRadiusIndex and data.jewelRadius[item.jewelRadiusIndex]
+      if rad then
+        local k = data.gameConstants["PassiveTreeJewelDistanceMultiplier"]
+        j.radius = { inner = rad.inner * k, outer = rad.outer * k }
+      end
+      local jd = item.jewelData or {}
+      j.free = jd.intuitiveLeapLike or nil
+      j.start = jd.alternateClassStart
+      if jd.fromNothingKeystone then -- around keystones instead of around the socket
+        j.free, j.around = true, {}
+        for name in pairs(jd.fromNothingKeystones or {}) do j.around[#j.around + 1] = name end
+      end
+      local by = jd.conqueredBy and jd.conqueredBy.conqueror
+      if by then
+        j.conquered = { by = by.type, keystone = legionNode(by.type .. "_keystone_" .. by.id) }
+        if by.type == "abyss" then
+          j.conquered.small = legionNode("abyss_small_tribute")
+          j.conquered.attribute = "+3 to Tribute"
+        end
+      end
+      out[i] = j
+    end
+  end
+  return out
 end
 
 -- Buff skills (Charged Staff, marks, heralds…): which there are, and which charges each one needs.
@@ -452,6 +615,7 @@ local SLOT_TYPES = {
 local OFFHAND = { Shield = true, Focus = true, Quiver = true, Buckler = true }
 local function fitsSlot(base, slot)
   if base.hidden then return false end
+  if slot == "Jewel" then return base.type == "Jewel" end
   if slot:match("^Weapon 1") then return base.weapon ~= nil end
   if slot:match("^Weapon 2") then return OFFHAND[base.type] or (base.weapon ~= nil and base.type:match("^One Hand") ~= nil) or base.type == "Claw" or base.type == "Dagger" or base.type == "Wand" or base.type == "Sceptre" end
   local t = SLOT_TYPES[slot]
@@ -476,7 +640,7 @@ function handlers.bases(req)
   local out, seen = {}, {}
   for key, base in pairs(data.itemBases) do
     local name = base.name or key
-    if not seen[name] and fitsSlot(base, req.slot or "") and not (base.tags and base.tags.not_for_sale) then
+    if not seen[name] and fitsSlot(base, req.slot or "") and (base.type == "Jewel" or not (base.tags and base.tags.not_for_sale)) then
       seen[name] = true
       out[#out + 1] = { name = name, type = base.type, attr = baseAttr(base), subType = base.subType, level = base.req and base.req.level or 1, implicit = base.implicit }
     end
@@ -491,7 +655,7 @@ function handlers.mods(req)
   if not okItem or not item or not item.base then error("Unknown base " .. tostring(req.base)) end
   local ilvl = tonumber(req.ilvl) or 82
   local groups, order = {}, {}
-  for id, mod in pairs(data.itemMods.Item) do
+  for id, mod in pairs(item.base.type == "Jewel" and data.itemMods.Jewel or data.itemMods.Item) do
     if (mod.type == "Prefix" or mod.type == "Suffix") and (mod.level or 1) <= ilvl and item:GetModSpawnWeight(mod) > 0 then
       local key = mod.type .. ":" .. (mod.group or id)
       local g = groups[key]

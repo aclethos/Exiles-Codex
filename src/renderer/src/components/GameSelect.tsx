@@ -1,7 +1,7 @@
 // A dropdown in the game's style, in place of the system's select list: it opens downward, in the
 // page (so a scrolling window never clips it), and its groups (Bow, Crossbow…) fold with the game's
 // arrow. Every row is a button, so the controller moves through it; B or Escape closes it first.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { padCurrent, padFocus } from '../pad'
 
 export interface GameOption {
@@ -12,6 +12,8 @@ export interface GameOption {
 export interface GameGroup {
   label: string
   options: GameOption[]
+  /** two colours (left, right) its rows may be drawn in, as --c1 and --c2 */
+  colors?: [string, string]
 }
 
 export default function GameSelect({
@@ -106,7 +108,11 @@ export default function GameSelect({
           {groups.map((g) => {
             const isOpen = !grouped || !folded.has(g.label)
             return (
-              <div key={g.label} className="gs-group">
+              <div
+                key={g.label}
+                className={`gs-group${g.options.some((o) => o.value === value) ? ' picked' : ''}`}
+                style={g.colors && ({ '--c1': g.colors[0], '--c2': g.colors[1] } as CSSProperties)}
+              >
                 {grouped && (
                   <button type="button" className={`gs-group-head${isOpen ? ' open' : ''}`} onClick={() => toggle(g.label)} aria-expanded={isOpen} title={isOpen ? 'Collapse' : 'Expand'}>
                     <span className="gs-group-name">{g.label}</span>

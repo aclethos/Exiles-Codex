@@ -95,8 +95,8 @@ export default function SettingsView() {
           <span className="stat-label">Left stick click price-checks the selected item in game (presses Ctrl+C for you)</span>
         </label>
         <span className="muted small">
-          Stick or D-pad moves, A selects, B goes back, X right-clicks, LB / RB change tabs, LT / RT inner tabs or a page, right stick scrolls, left stick click
-          gives a free cursor, View moves between windows, Menu opens settings. While {APP_NAME} runs it turns off
+          Stick or D-pad moves, A selects, B goes back, X right-clicks, LB / RB change tabs, LT / RT inner tabs or a page, right stick scrolls, a stick click
+          gives a free cursor, View moves between windows, left stick click swaps with a passive tree opened beside the panel, Menu opens settings. While {APP_NAME} runs it turns off
           Windows' Game Bar controller button and puts it back when it quits (Win+G still opens Game Bar).
         </span>
         <label className="field">

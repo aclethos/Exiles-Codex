@@ -9,6 +9,9 @@ const call =
 const EVENTS: PoeEvent[] = [
   'update:status',
   'builds:changed',
+  'tree:saved',
+  'tree:draft',
+  'sim:changed',
   'filters:changed',
   'overlay:shown',
   'holdings:changed',
@@ -82,7 +85,7 @@ const api: PoeApi = {
   } as PoeApi['filters'],
   castles: { get: call('castles:get') } as PoeApi['castles'],
   ninja: { leagues: call('ninja:leagues'), categories: call('ninja:categories'), category: call('ninja:category') } as PoeApi['ninja'],
-  tree: { layout: call('tree:layout'), open: call('tree:open') } as PoeApi['tree'],
+  tree: { layout: call('tree:layout'), open: call('tree:open'), attributes: call('tree:attributes'), save: call('tree:save'), draft: call('tree:draft'), jewels: call('tree:jewels'), jewelInfo: call('tree:jewelInfo') } as PoeApi['tree'],
   gems: { data: call('gems:data') } as PoeApi['gems'],
   holdings: {
     list: call('holdings:list'),

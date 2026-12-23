@@ -8,6 +8,8 @@ import type { BuildCategories, BuildFile, BuildSkill, BuildSummary, GemData, Gem
 import SkillPanel, { type SpiritView } from '../components/SkillPanel'
 import DpsSim, { useSim } from '../components/DpsSim'
 import SimInventory from '../components/SimInventory'
+import PadHints from '../components/PadHints'
+import { usePadSwap } from '../pad'
 
 type Summary = BuildSummary
 
@@ -581,6 +583,46 @@ function BuildEditor({ file, onBack }: { file: string; onBack: () => void }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [file]
   )
+  // the tree window saved this build: its passives and attributes change the numbers
+  useEffect(
+    () =>
+      window.poe.on('tree:saved', (p) => {
+        if ((p as { file: string }).file !== file) return
+        void simRef.current.reload()
+        setRev((n) => n + 1)
+      }),
+    [file]
+  )
+  // The tree window is being edited: count its changes as they are made. A calculation takes seconds,
+  // so changes made during one wait for it and are then counted together.
+  useEffect(() => {
+    let t: ReturnType<typeof setTimeout> | undefined
+    let running = false
+    let again = false
+    let gone = false
+    const recalc = async () => {
+      if (gone) return
+      if (running) return void (again = true)
+      running = true
+      await simRef.current.run()
+      running = false
+      if (again) {
+        again = false
+        void recalc()
+      }
+    }
+    const off = window.poe.on('tree:draft', (p) => {
+      if ((p as { file: string }).file !== file) return
+      clearTimeout(t)
+      t = setTimeout(recalc, 400)
+    })
+    return () => {
+      gone = true
+      clearTimeout(t)
+      off()
+    }
+  }, [file])
+  const padSwap = usePadSwap()
   // the message is at the top of the editor; the buttons are further down
   const showMsg = () => setTimeout(() => document.querySelector('.panel-body .notice')?.scrollIntoView({ block: 'center' }), 50)
   const quick = async (kind: 'skills' | 'gear') => {
@@ -627,10 +669,20 @@ function BuildEditor({ file, onBack }: { file: string; onBack: () => void }) {
 
   return (
     <>
-      <div className="row toolbar">
+      <div className="row toolbar build-bar">
         <button className="btn small" onClick={onBack}>‹ Back</button>
         <span className="grow" />
-        {dirty && <span className="bad small">Unsaved changes</span>}
+        {dirty && <span className="bad small" title="This build has unsaved changes">Unsaved</span>}
+        <button
+          className="btn small"
+          title="Edit the passive tree beside this panel; the DPS simulator follows your changes"
+          onClick={async () => {
+            const r = await window.poe.tree.open(file, true)
+            if (!r.ok) setMsg({ kind: 'error', text: r.error })
+          }}
+        >
+          Passive tree
+        </button>
         <DeleteBuild file={file} onDone={onBack} onError={(text) => setMsg({ kind: 'error', text })} />
         <button className="btn small" onClick={() => setRaw(raw === null ? JSON.stringify(build, null, 2) : null)}>
           {raw === null ? 'Raw JSON' : 'Form'}
@@ -638,6 +690,7 @@ function BuildEditor({ file, onBack }: { file: string; onBack: () => void }) {
         <button className="btn small" disabled={!dirty && raw === null} onClick={() => (setRaw(null), load())}>Revert</button>
         <button className="btn small primary" disabled={!dirty && raw === null} onClick={save}>Save</button>
       </div>
+      {padSwap && <PadHints items={[['ls', 'Swap to the passive tree']]} />}
       {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
 
       {raw !== null ? (

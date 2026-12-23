@@ -2,6 +2,7 @@
 // extended read that also reports the Guide (home) button, and drives the companion's windows:
 //   Guide        open / close the companion (focus it if it's open behind something)
 //   View         move between the companion's open windows (panel, popups, guide, editors)
+//   left stick click  with the passive tree open beside the panel: swap between the two
 //   everything else goes to the window that has focus; the page itself (renderer/pad.ts) turns it
 //   into moving the highlight, clicking, scrolling and tab changes.
 // It only reads the controller. Nothing is sent to the game; the clicks and scrolls it makes are
@@ -74,8 +75,9 @@ const axis = (v: number, dead = 7849): number => {
   return a < dead ? 0 : Math.sign(v) * Math.min(100, Math.round(((a - dead) * 100) / (32767 - dead)))
 }
 
-type Kit = { main: () => BrowserWindow | null; showMain: () => void; toggleMain: () => void; hideMain: () => void; closeFloating: (w: BrowserWindow) => boolean }
+type Kit = { main: () => BrowserWindow | null; showMain: () => void; toggleMain: () => void; hideMain: () => void; closeFloating: (w: BrowserWindow) => boolean; partner: (w: BrowserWindow) => BrowserWindow | null }
 
+let kitRef: Kit | null = null
 let timer: NodeJS.Timeout | null = null
 let slot = -1
 let nextScan = 0
@@ -145,10 +147,11 @@ function nextWindow(kit: Kit): void {
 /** Every window learns whether a controller is connected and whether it is the one being driven. */
 function status(): void {
   const t = target()
-  const sig = `${state.c}|${padMode}|${t?.id ?? 0}|${BrowserWindow.getAllWindows().length}`
+  const swap = Boolean(t && kitRef?.partner(t))
+  const sig = `${state.c}|${padMode}|${t?.id ?? 0}|${swap}|${BrowserWindow.getAllWindows().length}`
   if (sig === lastStatus) return
   lastStatus = sig
-  for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('pad:status', { connected: state.c, active: w === t, mode: padMode })
+  for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('pad:status', { connected: state.c, active: w === t, mode: padMode, swap })
 }
 
 function poll(kit: Kit): void {
@@ -189,6 +192,14 @@ function poll(kit: Kit): void {
     // In game (no companion window in front): left stick click price-checks the selected item.
     const s = getSettings()
     if (pressed & LEFT_STICK && !target() && (quickState() || (s.gamepadPriceCheck !== false && (s.priceCheck || s.wealthCapture)))) void copyHoveredItem()
+    // The passive tree open beside the panel: left stick click swaps between the two.
+    const here = target()
+    const other = pressed & LEFT_STICK && here ? kit.partner(here) : null
+    if (other) {
+      padMode = true
+      picked = null
+      takeFocus(other)
+    }
     if (pressed & VIEW) {
       padMode = true
       nextWindow(kit)
@@ -201,12 +212,14 @@ function poll(kit: Kit): void {
   const t = getSettings().gamepad === false ? null : target()
   // A window that stops being driven gets a neutral state, so nothing stays held down in it.
   if (sentTo && sentTo !== t && !sentTo.isDestroyed()) sentTo.webContents.send('pad:state', { ...NEUTRAL, c: next.c })
-  if (t && (t !== sentTo || JSON.stringify(prev) !== JSON.stringify(next))) t.webContents.send('pad:state', next)
+  const swaps = t && kit.partner(t) // then that click is ours, not the page's
+  if (t && (t !== sentTo || JSON.stringify(prev) !== JSON.stringify(next))) t.webContents.send('pad:state', swaps ? { ...next, b: next.b & ~LEFT_STICK } : next)
   sentTo = t
 }
 
 export function startGamepad(kit: Kit): void {
   if (timer || !load()) return
+  kitRef = kit
   timer = setInterval(() => poll(kit), 16)
 
   // The page asks for real input in its own window: hover, clicks, drags, wheel and keys.
@@ -260,7 +273,7 @@ export function startGamepad(kit: Kit): void {
     return { ok: true }
   })
   // A window that just loaded asks where things stand (it may have missed the last announcement).
-  ipcMain.handle('pad:status', (e) => ({ ok: true, data: { connected: state.c, active: BrowserWindow.fromWebContents(e.sender) === target(), mode: padMode } }))
+  ipcMain.handle('pad:status', (e) => ({ ok: true, data: { connected: state.c, active: BrowserWindow.fromWebContents(e.sender) === target(), mode: padMode, swap: Boolean(target() && kit.partner(target()!)) } }))
 }
 
 export function stopGamepad(): void {

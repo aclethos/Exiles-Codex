@@ -388,54 +388,15 @@ select.input option { background: #0d0b09; color: var(--text); }
 /* ---- Passive tree editor window ---- */
 .tree-app { position: fixed; inset: 0; display: flex; flex-direction: column; background: radial-gradient(ellipse at center, #17120c 0%, #0b0907 70%); color: var(--text, #c8bfae); }
 .tree-loading { position: fixed; inset: 0; display: grid; place-items: center; color: var(--gold); background: #0b0907; }
-.tree-bar { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--trim); background: linear-gradient(180deg, #1d1710, #110d09); flex-wrap: wrap; }
-.title-plate.small { padding: 2px 14px; font-size: 14px; }
-.tree-build { display: flex; align-items: center; gap: 8px; }
-.tree-build .item-name { max-width: 200px; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tree-build select { width: auto; }
-.tree-modes { display: flex; gap: 4px; }
-.tree-modes .mode-1.primary { background: linear-gradient(180deg, #9fd0ef, #3b79a6); border-color: #9fd0ef; }
-.tree-modes .mode-2.primary { background: linear-gradient(180deg, #f0a796, #a5463a); border-color: #f0a796; }
 .tree-search { width: 150px; }
-.tree-stats { display: flex; gap: 16px; padding: 5px 14px; font-size: 12px; border-bottom: 1px solid #2a2117; background: #0e0b08; flex-wrap: wrap; }
-.tree-stats b { color: var(--gold-hi); font-weight: 600; }
-.tree-stats .ws1 b { color: #8cc6ee; }
-.tree-stats .ws2 b { color: #ee9a88; }
 .tree-canvas { position: relative; flex: 1; overflow: hidden; cursor: var(--cur, grab); touch-action: none; }
 .tree-canvas:active { cursor: var(--cur-down, grabbing); }
-.tree-canvas svg { display: block; }
-.te { fill: none; stroke-linecap: round; }
-.te.idle { stroke: #3b3022; stroke-width: 9; }
-.te.on0 { stroke: #d8b56c; stroke-width: 14; }
-.te.on1 { stroke: #6fb3e6; stroke-width: 14; }
-.te.on2 { stroke: #e57f6b; stroke-width: 14; }
-.te.preview { stroke: #f3e2b0; stroke-width: 12; stroke-dasharray: 26 18; opacity: 0.85; }
-.tn { fill: #1a140d; stroke: #5b4a33; stroke-width: 6; cursor: var(--cur-hover, pointer); }
-.tn:hover { stroke: #f3e2b0; }
-.tn.k-notable { stroke: #8a6d3e; stroke-width: 9; }
-.tn.k-keystone { stroke: #a2814a; stroke-width: 12; fill: #221a10; }
-.tn.k-jewel { stroke: #6d8a9c; }
-.tn.k-attribute { fill: #151a14; }
-.tn.k-classStart { fill: #2a1f12; stroke: #c9a86a; stroke-width: 10; cursor: var(--cur, default); }
-.tn.k-classStart.other { fill: #120e0a; stroke: #3d3121; }
-.tn.k-ascStart { fill: #2a1f12; stroke: #c9a86a; cursor: var(--cur, default); }
-.tn.on { fill: #d8b56c; stroke: #fbe9b7; }
-.tn.on.ws1 { fill: #6fb3e6; stroke: #d3ecff; }
-.tn.on.ws2 { fill: #e57f6b; stroke: #ffd9cf; }
-.tn.k-classStart.on, .tn.k-ascStart.on { fill: #6b5126; stroke: #fbe9b7; }
-.tn.pv { fill: #8a7444; stroke: #f3e2b0; }
-.tn.hit { stroke: #7cf0ff; stroke-width: 16; }
-.tl { fill: #a99877; text-anchor: middle; pointer-events: none; font-family: var(--head, serif); paint-order: stroke; stroke: #0b0907; stroke-width: 8px; }
-.tl.on { fill: #f3e2b0; }
+.tree-canvas canvas { display: block; width: 100%; height: 100%; }
+.tree-canvas.over { cursor: var(--cur-hover, pointer); }
 .tree-tip { position: absolute; width: 310px; pointer-events: none; background: rgba(12, 9, 6, 0.96); border: 1px solid var(--trim-hi, #8a6d3e); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.6); padding: 0 0 8px; font-size: 13px; z-index: 5; }
 .tip-name { padding: 6px 10px; margin-bottom: 6px; text-align: center; font-family: var(--head, serif); font-variant: small-caps; font-size: 16px; color: var(--gold-hi); background: linear-gradient(180deg, #2b2216, #18120b); border-bottom: 1px solid var(--trim); }
-.tip-name.k-keystone { color: #f0d89c; }
-.tip-name.k-notable { color: #e6cf97; }
 .tip-stat { padding: 1px 12px; color: #8d8dd8; text-align: center; }
-.tip-foot { margin-top: 8px; padding: 4px 10px 0; border-top: 1px solid #2a2117; color: var(--muted, #8b8172); font-size: 11px; text-align: center; }.af-fill { fill: #07090d; }
-.af-ring { fill: none; stroke: #8a6d3e; stroke-width: 22; }
-.af-ring.inner { stroke: #3d3121; stroke-width: 8; }
-.af-name { fill: #6e5c3e; text-anchor: middle; font-family: var(--head, serif); font-variant: small-caps; letter-spacing: 0.08em; pointer-events: none; }
+.tip-foot { margin-top: 8px; padding: 4px 10px 0; border-top: 1px solid #2a2117; color: var(--muted, #8b8172); font-size: 11px; text-align: center; }
 /* ---- build view: tree button, gem picker, gear ---- */
 .tree-btn { flex: none; width: 34px; height: 34px; display: grid; place-items: center; padding: 0; color: var(--gold); background: radial-gradient(circle at 50% 40%, #2f261c, #120e0a); border: 1px solid var(--trim); box-shadow: inset 0 0 6px #000, 0 0 0 1px #000; cursor: var(--cur-hover, pointer); }
 .tree-btn:hover { color: var(--gold-hi); border-color: var(--trim-hi); }
@@ -1048,8 +1009,7 @@ details > summary:hover { color: var(--bright); }
 .fe-title { color: var(--bright); font-size: 18px; text-shadow: 0 1px 2px #000; white-space: nowrap; }
 .win .fe-cols { min-height: 0; flex: 1; }
 .win .tree-loading { position: static; flex: 1; background: none; }
-.win .tree-stats { background: rgba(0, 0, 0, 0.35); border-bottom: none; margin: -8px 0 0; }
-.win .tree-canvas { background: radial-gradient(ellipse at center, rgba(23, 18, 12, 0.6) 0%, rgba(8, 7, 6, 0.85) 70%); }
+.win .tree-canvas { background: #090b13 url('../assets/game/tree/ground.png'); }
 .win .fe-sections { border-right: 1px solid rgba(180, 143, 85, 0.25); }
 .win .fe-preview { border-left: 1px solid rgba(180, 143, 85, 0.25); }
 
@@ -1088,31 +1048,11 @@ details > summary:hover { color: var(--bright); }
 .rule.open > .rule-head > .caret { transform: none; }
 /* an open rule keeps the plate's gold rim round a dark recess, so the fill isn't stretched tall */
 .rule.open { filter: none; background: rgba(0, 0, 0, 0.45) padding-box; border-image: url('../assets/game/plate.png') 12 / 8px stretch; }
-/* the tree's crowded title bar: keep the title on one line and the search box usable */
 .win .title-plate { white-space: nowrap; flex: none; }
-.win .tree-search { flex: 0 0 150px; width: 150px; }
-.win .tree-build { min-width: 0; flex: 0 1 auto; }
-.win .tree-build .item-name { max-width: 170px; }
-.win .tree-modes { flex: none; }
 .win > header .btn { flex: none; }
-.win .tree-build select { flex: none; width: 160px; }
 
 /* weapon sets as the game colours them: set 1 green, set 2 red, set 3 (Manifold Master) blue */
-.tree-modes .mode-1.primary { background: linear-gradient(180deg, #a8ec8a, #3f8a2c); border-color: #a8ec8a; color: #0b0f08; }
-.tree-modes .mode-3.primary { background: linear-gradient(180deg, #9fd0ef, #3b79a6); border-color: #9fd0ef; }
-.tree-stats .ws1 b { color: #8fe36d; }
-.tree-stats .ws3 b { color: #8cc6ee; }
-.te.on1 { stroke: #6fd24a; }
-.te.on3 { stroke: #6fb3e6; stroke-width: 14; }
-.tn.on.ws1 { fill: #6fd24a; stroke: #dcffcc; }
-.tn.on.ws3 { fill: #6fb3e6; stroke: #d3ecff; }
-/* crowded tree bar (a third weapon set adds a button): the build name and search box give way, the dropdown doesn't */
-.win .tree-build { flex: none; }
-.win .tree-build .item-name { max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.win .tree-search { flex: 0 1 150px; min-width: 70px; width: auto; }
-.win .tree-modes .btn { padding-left: 8px; padding-right: 8px; }
-/* tree window: a plain title tucked left (no button backer), the build name on its own bar at the foot */
-.win.tree-app .tree-bar > .title-plate { border: none; border-image: none; background: none; padding: 0 6px 0 0; margin-left: -30px; font-family: var(--head); font-size: 18px; color: var(--bright); }
+/* tree window: the build name on its own bar at the foot */
 .tree-foot {
   position: relative;
   z-index: 21;
@@ -1128,15 +1068,7 @@ details > summary:hover { color: var(--bright); }
 }
 .tree-foot .item-name { max-width: none; font-family: var(--head); font-size: 16px; color: var(--bright); text-shadow: 0 1px 2px #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* selected set 1: light text with a green glow (not dark text) */
-.tree-modes .mode-1.primary { color: #f2ffe9; text-shadow: 0 0 6px #7dff55, 0 0 2px #3bd11a, 0 1px 1px #000; }
-.win.tree-app > header { overflow: visible; }
 /* selected sets glow in their colour: 1 green, 2 red, 3 blue */
-.tree-modes .mode-2.primary { color: #fff0ec; text-shadow: 0 0 6px #ff5a3c, 0 0 2px #d12a1a, 0 1px 1px #000; }
-.tree-modes .mode-3.primary { color: #eef7ff; text-shadow: 0 0 6px #55b4ff, 0 0 2px #1a7ad1, 0 1px 1px #000; }
-/* the search box sits centred in the bar's free space */
-.win .tree-search { flex: 0 1 220px; }
-.tree-modes .mode-2.primary { color: #ffe1d8; text-shadow: 0 0 4px #ff4a2a, 0 0 9px #ff3a1a, 0 0 2px #ff6040, 0 1px 1px #000; }
-.tree-modes .mode-3.primary { color: #e3f3ff; text-shadow: 0 0 4px #3aa8ff, 0 0 9px #2a90ff, 0 0 2px #60c0ff, 0 1px 1px #000; }
 /* text boxes and dropdowns: the dark fill stays inside the rim, so the rim's transparent
    corners and edges show what the box sits on (a bar, a card) instead of a dark rectangle */
 .input, .input[placeholder^='Search' i], select.input { background-clip: padding-box !important; }
@@ -1470,13 +1402,17 @@ html.game-cursor.cur-pressed :active { cursor: var(--cur-down) !important; }
 .sim-dps-num { font-family: var(--head); font-size: 26px; color: var(--gold-hi, #f0d28c); line-height: 1.1; }
 .sim-dps-label { font-family: var(--head); font-size: 12px; letter-spacing: 0.12em; color: #a89a80; }
 .sim-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px 16px; }
-.sim-group .stat-row { padding: 2px 0; }
+/* rows shaded in turn, in the shades of the game's character window */
+.sim-group .stat-row { padding: 2px 4px; border-bottom: none; }
+.sim-group .stat-row:nth-child(even) { background: rgba(250, 230, 173, 0.04); }
+.sim-group .stat-row:nth-child(odd) { background: rgba(252, 247, 222, 0.06); }
+.sim-group .stat-label, .sim-group .stat-value { color: #b9ad85; } /* its text, and its headings below */
 /* Damage over time: the arrow on its left opens the indented rows under it */
 .sim-group .sim-dot { width: 100%; align-items: center; gap: 6px; font: inherit; color: inherit; text-align: left; background: none; border: none; cursor: var(--cur-hover, pointer); }
 .sim-dot .stat-value { margin-left: auto; }
-.sim-dot:hover .stat-label { color: #fff; }
-.sim-group .sim-dot-part { padding-left: 32px; }
-.sim-sub { font-family: var(--head); color: #c8a35a; font-size: 14px; border-bottom: 1px solid rgba(180, 143, 85, 0.25); margin-bottom: 4px; padding-bottom: 2px; }
+.sim-group .sim-dot:hover .stat-label { color: #fff; }
+.sim-group .sim-dot-part { padding-left: 36px; }
+.sim-sub { font-family: var(--head); color: #efe3c1; font-size: 14px; border-bottom: 1px solid rgba(180, 143, 85, 0.25); margin-bottom: 4px; padding-bottom: 2px; }
 .sim-warn { margin: 0; padding-left: 18px; color: #c9a36b; font-size: 12px; }
 .sim-foot { text-align: right; }
 .sim-gear { display: flex; flex-direction: column; gap: 5px; }
@@ -1642,3 +1578,136 @@ html.game-cursor.cur-pressed :active { cursor: var(--cur-down) !important; }
 .qc .em-hints img { width: 24px; height: 24px; }
 .qc-need { text-align: center; font-size: 13px; color: #e0b070; }
 .qc-beside { flex: 1; text-align: left; line-height: 1.3; }
+
+/* ---- the passive tree window, on the game's own art ---- */
+.tree-stops { cursor: var(--cur, default); }
+.tree-stops i { position: absolute; border-radius: 50%; cursor: var(--cur-hover, pointer); }
+.tree-side { position: absolute; right: 0; top: 0; width: 320px; z-index: 4; cursor: var(--cur, default); font-family: var(--head); }
+.tree-panel { position: relative; width: 320px; height: 315px; background: url('../assets/game/tree/panel2.png') 0 0 / 320px auto no-repeat; }
+.tree-panel.three { height: 343px; background-image: url('../assets/game/tree/panel3.png'); }
+.tp-name { padding: 0; border: none; background: none; font-family: var(--head); cursor: var(--cur-hover, pointer); position: absolute; left: 60px; top: 14px; width: 246px; height: 38px; display: grid; place-items: center; font-size: 19px; color: var(--bright); text-shadow: 0 1px 2px #000; white-space: nowrap; }
+.tp-class { position: absolute; left: 6px; top: 12px; width: 44px; height: 44px; pointer-events: none; filter: brightness(1.25); }
+.tp-row { position: absolute; left: 52px; width: 262px; height: 40px; padding: 0 16px 0 48px; display: flex; align-items: center; justify-content: space-between; border: none; background: none; color: #a59a83; font: 15px var(--head); text-shadow: 0 1px 2px #000; cursor: var(--cur-hover, pointer); }
+.tp-row b { font-weight: 400; font-size: 17px; color: var(--bright); }
+.tp-row:hover { color: var(--bright); }
+.tp-row.r0 { top: 64px; }
+.tp-row.r1 { top: 109px; left: 74px; width: 240px; height: 28px; }
+.tp-row.r2 { top: 139px; left: 74px; width: 240px; height: 28px; }
+.tp-row.r3 { top: 168px; left: 74px; width: 240px; height: 28px; }
+.tp-row.asc { top: 173px; }
+.three .tp-row.asc { top: 202px; }
+.tp-row.on.r0 { color: #ffe9b8; text-shadow: 0 0 7px #d9a441, 0 1px 2px #000; }
+.tp-row.on.r1 { color: #dcffcf; text-shadow: 0 0 7px #4fe02a, 0 0 2px #3bd11a, 0 1px 1px #000; }
+.tp-row.on.r2 { color: #ffe1d8; text-shadow: 0 0 7px #ff4a2a, 0 0 2px #ff6040, 0 1px 1px #000; }
+.tp-row.on.r3 { color: #e3f3ff; text-shadow: 0 0 7px #3aa8ff, 0 0 2px #60c0ff, 0 1px 1px #000; }
+.tp-search { position: absolute; left: 63px; top: 235px; width: 240px; height: 32px; }
+.three .tp-search { top: 263px; }
+.win .tp-search .tree-search { width: 100%; height: 100%; padding: 0 10px; border: none; border-image: none; background: none; box-shadow: none; outline: none; text-align: center; color: var(--bright); }
+.tp-found { position: absolute; left: 63px; top: 281px; width: 240px; height: 16px; line-height: 16px; text-align: center; font-size: 11px; color: #a59a83; }
+.three .tp-found { top: 309px; }
+.tree-attrs { position: absolute; left: 6px; top: 6px; z-index: 4; cursor: var(--cur, default); font-family: var(--head); width: 304px; height: 104px; background: url('../assets/game/tree/panel-foot.png') 0 0 / 304px auto no-repeat; }
+.ta-pick { position: absolute; left: 24px; top: 23px; width: 244px; height: 36px; display: flex; justify-content: space-around; }
+.ta-pick button { display: flex; align-items: center; gap: 7px; padding: 0 8px; border: none; background: none; color: #a59a83; font: 16px var(--head); cursor: var(--cur-hover, pointer); }
+.ta-pick b { font-weight: 400; }
+.ta-pick img { width: 28px; height: 28px; opacity: 0.55; filter: saturate(0.6); }
+.ta-pick button:hover img { opacity: 0.9; }
+.ta-pick button.on { color: var(--bright); }
+.ta-pick button.on img { opacity: 1; filter: drop-shadow(0 0 5px #e8c069); }
+.ta-foot { position: absolute; left: 24px; top: 72px; width: 244px; height: 17px; line-height: 17px; padding: 0; border: none; background: none; text-align: center; font: 12px/17px var(--head); color: #8b8172; }
+.ta-foot.act { color: var(--gold-hi); cursor: var(--cur-hover, pointer); }
+.ta-foot.act:hover { color: #fff; }
+.tree-note { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); max-width: 70%; display: flex; gap: 14px; padding: 6px 16px; background: rgba(0, 0, 0, 0.78); border: 1px solid #3a3020; font-size: 13px; z-index: 4; pointer-events: none; }
+/* attribute choices, fanned out over the passive */
+.tree-pick { position: absolute; width: 0; height: 0; z-index: 6; }
+.tree-pick button { position: absolute; width: 76px; height: 76px; margin: -38px 0 0 -38px; padding: 0; display: grid; place-items: center; border: none; background: url('../assets/game/tree/node-normal.png') center / 100% no-repeat; cursor: var(--cur-hover, pointer); filter: drop-shadow(0 3px 8px #000); }
+.tree-pick button:hover { z-index: 2; background-image: url('../assets/game/tree/node-hover.png'); }
+.tree-pick button.on { background-image: url('../assets/game/tree/node-active.png'); }
+.tree-pick img { width: 53px; height: 53px; border-radius: 50%; position: relative; z-index: -1; }
+.tree-pick span { position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%); padding: 4px 9px; white-space: nowrap; background: rgba(0, 0, 0, 0.9); border: 1px solid #4a3c26; color: var(--bright); font: 14px var(--head); display: none; }
+.tree-pick em { display: block; font: 12px var(--body, inherit); color: #8888ff; }
+.tree-pick button:hover span { display: block; }
+.tree-pick button.refund { width: auto; height: 26px; margin: 0; transform: translateX(-50%); padding: 0 14px; background: rgba(0, 0, 0, 0.88); border: 1px solid #6b4a32; color: #e6a98c; font: 13px var(--head); }
+.tree-pick button.refund:hover { color: #fff; }
+/* tooltip: the game's header for each kind of passive */
+.win .tree-tip { width: 380px; padding-bottom: 10px; background: rgba(0, 0, 0, 0.9); border: none; font-size: 14px; }
+.win .tip-name { height: 44px; padding: 0; margin: 0 0 8px; display: grid; place-items: center; font-variant: normal; font-size: 18px; color: var(--bright); background: none; border: solid transparent; border-width: 0 36px; border-image: url('../assets/game/tree/head-normal.png') 0 71 fill / 0 36px stretch; white-space: nowrap; }
+.win .tip-name.h-notable { border-image-source: url('../assets/game/tree/head-notable.png'); }
+.win .tip-name.h-keystone { border-image-source: url('../assets/game/tree/head-keystone.png'); }
+.win .tip-name.h-jewel { border-image-source: url('../assets/game/tree/head-jewel.png'); }
+.win .tip-name.h-ascendancy { border-image-source: url('../assets/game/tree/head-ascendancy.png'); }
+.win .tip-stat { padding: 1px 16px; color: #8888ff; }
+.win .tip-flavour { padding: 8px 18px 0; color: #af6025; font-style: italic; text-align: center; white-space: pre-line; }
+.win .tip-foot { border-top: none; font-size: 12px; }
+.win .tip-foot::before { content: ''; display: block; height: 7px; margin-bottom: 4px; background: url('../assets/game/tree/separator.png') center / 300px 100% no-repeat; }
+.tree-note button { pointer-events: auto; padding: 0; border: none; background: none; color: var(--gold-hi); font: inherit; text-decoration: underline; cursor: var(--cur-hover, pointer); }
+.tree-note button:hover { color: #fff; }
+/* the game's Passive Skills title hangs from the top edge, over the map; the frame runs along the edges */
+.win.tree-app { padding-top: 10px; }
+.win.tree-app::after { top: -20px; }
+.win > .tree-title { position: absolute; z-index: 22; top: 0; left: 50%; width: 760px; height: 63px; margin: 0 0 0 -380px; padding: 0; border: none; border-image: none; background: url('../assets/game/tree/title.png') center / 100% 100% no-repeat; }
+.tree-title > span { position: absolute; left: 31.5%; right: 31.5%; top: 16px; height: 36px; display: grid; place-items: center; font: 21px var(--head); color: #0c0804; white-space: nowrap; }
+.tree-title .win-controls { position: absolute; right: 54px; top: 18px; margin: 0; }
+.tree-tools { position: absolute; z-index: 21; top: 66px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; }
+/* the ascendancy row is a dropdown; its list lies over the search box */
+.tp-row.asc { cursor: var(--cur, default); z-index: 3; }
+.tp-row.asc b { flex: none; }
+.tp-row.asc .gs { flex: 1; margin-right: 10px; }
+.win .tp-row.asc .gs-head { height: 30px; padding: 0 22px 0 0; border: none; border-image: none; box-shadow: none; background: url('../assets/game/caret.png') right 0 center / 16px auto no-repeat; font: 15px var(--head); text-shadow: inherit; }
+.tp-row.asc .gs-list { position: absolute; top: calc(100% + 1px); left: -50px; width: 266px; margin: 0; padding: 0; gap: 0; max-height: min(476px, calc(100vh - 330px)); background: #0a0908; border: none; box-shadow: 0 8px 20px #000; }
+/* its rows are the panel's own bar without the +, in grey; the picked class and ascendancy take the
+   colours of the class's starting attributes (--c1 left, --c2 right) */
+.tp-row.asc .gs-group { gap: 0; }
+.tp-row.asc .gs-group-head, .tp-row.asc .gs-opt { width: 100%; margin: 0; border: none; border-image: none; background: linear-gradient(#808080, #808080), url('../assets/game/tree/row.png') center / 100% 100% no-repeat; background-blend-mode: color, normal; font: 15px var(--head); color: #b4b4b4; text-shadow: 0 1px 2px #000; isolation: isolate; }
+.tp-row.asc .gs-group-head { height: 38px; padding: 0 14px 0 24px; filter: brightness(0.78); }
+.tp-row.asc .gs-group-head.open { filter: brightness(0.95); }
+.tp-row.asc .gs-group-head:hover { filter: brightness(1.25); }
+.tp-row.asc .gs-count { color: inherit; }
+.tp-row.asc .gs-fold, .tp-row.asc .gs-group-head:hover .gs-fold { width: 16px; height: 16px; background: url('../assets/game/caret.png') center / contain no-repeat; transform: rotate(-90deg); filter: grayscale(1); }
+.tp-row.asc .gs-group-head.open .gs-fold, .tp-row.asc .gs-group-head.open:hover .gs-fold { background: url('../assets/game/caret.png') center / contain no-repeat; transform: none; }
+.tp-row.asc .gs-opt { min-height: 0; height: 32px; padding: 0 14px 0 40px; font-size: 14px; color: #d0d0d0; filter: brightness(0.68); }
+.tp-row.asc .gs-opt.in::before { display: none; }
+.tp-row.asc .gs-opt:hover { filter: brightness(1.1); }
+.tp-row.asc .gs-group.picked .gs-group-head, .tp-row.asc .gs-opt.on { background: linear-gradient(90deg, color-mix(in srgb, var(--c1) var(--lit), transparent), color-mix(in srgb, var(--c2) var(--lit), transparent)), linear-gradient(90deg, var(--c1), var(--c2)), url('../assets/game/tree/row.png') center / 100% 100% no-repeat; background-blend-mode: screen, color, normal; color: #fff; filter: none; }
+.tp-row.asc .gs-group.picked .gs-group-head { --lit: 6%; filter: none; }
+.tp-row.asc .gs-opt.on { --lit: 13%; filter: none; }
+.tp-row.asc .gs-group.picked .gs-group-head:hover, .tp-row.asc .gs-opt.on:hover { filter: brightness(1.5); }
+.tp-row.asc .gs-opt.on { text-shadow: 0 0 8px var(--c1), 0 0 3px var(--c1), 0 1px 2px #000; }
+/* the panels stay in the top corners at any width; in a narrow window they go under the title (z-index) */
+.tree-side, .tree-attrs { -webkit-app-region: no-drag; }
+/* tree beside the panel: the controller's swap hint */
+.tree-swap { position: absolute; left: 10px; bottom: 10px; z-index: 4; padding: 4px 12px; background: rgba(0, 0, 0, 0.72); border: 1px solid rgba(180, 143, 85, 0.35); pointer-events: none; }
+.tree-swap .pad-hints { margin: 0; padding: 0; border: none; }
+/* the build editor's button row: Save always stays in reach */
+.build-bar { flex-wrap: wrap; justify-content: flex-end; gap: 6px 4px; }
+.build-bar > .btn { padding-left: 4px; padding-right: 4px; flex: none; }
+
+/* jewels: slots under the inventory, the size of its ring slots */
+.inv-jewels { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 4px 0 2px; }
+.inv-jewels-head { font-family: var(--head); font-size: 15px; color: var(--bright); }
+.inv-jewels-head .muted { margin-left: 6px; font-family: var(--body, inherit); }
+.inv-jewels-row { width: 100%; display: flex; flex-wrap: wrap; justify-content: center; gap: 16px 6px; padding-bottom: 14px; }
+.inv-slot.jewel { position: relative; flex: none; width: 9.16%; aspect-ratio: 1; background-size: 100% 100%; }
+.inv-slot.jewel.filled::before { inset: 14%; background: #0b0a09; }
+.inv-gem { position: absolute; left: 11%; top: 16%; width: 56%; height: 56%; object-fit: contain; pointer-events: none; }
+.inv-loose { position: absolute; left: 50%; top: calc(100% + 1px); transform: translateX(-50%); padding: 0 4px; white-space: nowrap; font-size: 9px; color: #e6a98c; background: #0b0a09; border: 1px solid #6b4a32; z-index: 3; }
+
+/* jewel sockets on the tree: the jewel in a socket's tooltip, what jewels changed, and the list to pick from */
+.tree-tip .tip-stat.jewel { color: #7fd4ff; }
+.tip-jewel { margin-top: 6px; padding: 6px 12px 0; text-align: center; border-top: 1px solid rgba(180, 143, 85, 0.3); font-family: var(--head); }
+.tip-jewel .tip-stat { font-family: var(--body, inherit); }
+.rar-unique { color: #af6025; } .rar-rare { color: #ffff77; } .rar-magic { color: #8888ff; } .rar-normal { color: #c8c8c8; }
+.tree-jewels { position: absolute; width: 330px; display: flex; flex-direction: column; z-index: 6; background: rgba(0, 0, 0, 0.93); border: 1px solid #4a3c26; box-shadow: 0 8px 24px #000; -webkit-app-region: no-drag; }
+.tj-title { height: 34px; flex: none; display: grid; place-items: center; font: 16px var(--head); color: var(--bright); background: linear-gradient(90deg, transparent, rgba(120, 90, 45, 0.45), transparent); border-bottom: 1px solid #4a3c26; }
+.tj-list { overflow-y: auto; min-height: 0; }
+.tj-list button { width: 100%; display: flex; align-items: center; gap: 10px; padding: 6px 10px; text-align: left; border: none; border-bottom: 1px solid rgba(180, 143, 85, 0.14); background: none; color: #c8c8c8; font: 12px var(--body, inherit); cursor: var(--cur-hover, pointer); }
+.tj-list button:hover { background: rgba(140, 105, 50, 0.28); }
+.tj-list button.on { background: rgba(140, 105, 50, 0.42); box-shadow: inset 3px 0 0 #d9a441; }
+.tj-list button:disabled { opacity: 0.45; cursor: var(--cur, default); }
+.tj-list img { width: 46px; height: 46px; flex: none; }
+.tj-list b { display: block; font: 14px var(--head); }
+.tj-list em { display: block; font-style: normal; color: #8888ff; }
+.tj-list i { display: block; font-style: normal; color: #e6a98c; }
+.tj-none { padding: 16px; text-align: center; color: #a59a83; }
+.tj-foot { flex: none; display: flex; justify-content: center; gap: 8px; padding: 7px; }
+.tj-foot button { height: 26px; padding: 0 14px; background: rgba(0, 0, 0, 0.88); border: 1px solid #6b4a32; color: #e6a98c; font: 13px var(--head); cursor: var(--cur-hover, pointer); }
+.tj-foot button:hover { color: #fff; }

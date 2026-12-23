@@ -1,16 +1,31 @@
-// Visual passive tree editor for one .build file (opened in its own window: ?view=tree&file=…).
-// Click a node to allocate it along the shortest path from what you have; click an allocated
-// node to refund it and anything that loses its connection. Weapon-set modes mark nodes with
-// the .build "weapon_set" field. Saves back to the same file, keeping notes on kept nodes.
+// Visual passive tree editor for one .build file (opened in its own window: ?view=tree&file=…),
+// drawn with the game's own art (tree/art.ts). Click a node to allocate it along the shortest path
+// from what you have; click an allocated node to refund it and anything that loses its connection.
+// Weapon-set modes mark nodes with the .build "weapon_set" field. Attribute passives ask for
+// Strength, Dexterity or Intelligence as in game; the game's file has no place for that choice, so
+// it is kept beside the build. Saves back to the same file, keeping notes on kept nodes.
 import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type WheelEvent as RWheelEvent } from 'react'
 import WinControls from '../components/WinControls'
 import EditorMenu from '../components/EditorMenu'
+import GameSelect from '../components/GameSelect'
 import { unwrap } from '../lib'
-import type { BuildFile, TreeAscendancy, TreeLayout, TreeNodeView } from '../../../shared/types'
+import PadHints from '../components/PadHints'
+import { padFocus, padResume, usePadConnected, usePadSwap } from '../pad'
+import { drawScene, sizeOf } from '../tree/art'
+import { TreeGl } from '../tree/gl'
+import attrMore from '../assets/game/tree/attr-more.png'
+import attrStr from '../assets/game/tree/attr-strength.png'
+import attrDex from '../assets/game/tree/attr-dexterity.png'
+import attrInt from '../assets/game/tree/attr-intelligence.png'
+import { change, jewelArt, near, place as placed, widerBy, type Placed } from '../tree/jewels'
+import { grantedSockets, isSocket, itemHead, jewelNumber, misfit, voicesOf } from '../../../shared/jewels'
+import type { BuildFile, BuildJewels, JewelInfo, TreeAscendancy, TreeLayout, TreeNodeView } from '../../../shared/types'
 
 type Mode = 0 | 1 | 2 | 3 // 0 = regular points, 1-3 = weapon set points (set 3 needs an ascendancy node such as Manifold Master)
 /** An ascendancy node that grants a third weapon set (Master at Arms' Manifold Master), found by its stat text. */
 const extraSet = (n: TreeNodeView | undefined) => !!n?.asc && n.stats.some((s) => /additional weapon set/i.test(s))
+type Attrs = Map<number, string> // attribute node -> what it grants ("Dexterity")
+type Socks = Map<number, string> // socket -> the jewel in it ("Jewel 1")
 type Alloc = Map<number, Mode> // node -> which points paid for it (ascendancy nodes use 0)
 
 interface View {
@@ -20,15 +35,60 @@ interface View {
 }
 
 const ASC_RING = 1420 // radius of the centre circle holding the ascendancy (class starts sit at ~1470)
+const BASIC = ['Strength', 'Dexterity', 'Intelligence'] as const
+const ATTR_ICON: Record<string, string> = { Strength: attrStr, Dexterity: attrDex, Intelligence: attrInt }
+const CLASS_ICON = import.meta.glob('../assets/game/tree/classicon/*.png', { eager: true, query: '?url', import: 'default' }) as Record<string, string>
+// Classes in the colours of the attributes they start with: Strength red, Dexterity green, Intelligence blue.
+const [STR, DEX, INT] = ['#d8301c', '#3fbf2a', '#2f6cff']
+const CLASS_COLORS: Record<string, [string, string]> = {
+  Warrior: [STR, STR], Marauder: [STR, STR],
+  Ranger: [DEX, DEX], Huntress: [DEX, DEX],
+  Witch: [INT, INT], Sorceress: [INT, INT],
+  Duelist: [STR, DEX], Mercenary: [STR, DEX],
+  Shadow: [DEX, INT], Monk: [DEX, INT],
+  Druid: [STR, INT], Templar: [STR, INT]
+}
+const HEAD: Record<TreeNodeView['kind'], string> = { normal: 'normal', attribute: 'normal', notable: 'notable', keystone: 'keystone', jewel: 'jewel', classStart: 'normal', ascStart: 'ascendancy' }
 
-const RADIUS: Record<TreeNodeView['kind'], number> = {
-  normal: 24,
-  attribute: 22,
-  notable: 40,
-  keystone: 58,
-  jewel: 36,
-  classStart: 64,
-  ascStart: 38
+/** The panels over the map take their own clicks: the map underneath neither drags, zooms nor allocates. */
+const stop = (e: { stopPropagation(): void }) => e.stopPropagation()
+const HOLD = { onPointerDown: stop, onPointerMove: stop, onPointerUp: stop, onWheel: stop, onContextMenu: stop }
+
+/** The game's own Passive Skills title: hangs from the top of the map and moves the window. */
+const Title = () => (
+  <header className="tree-title">
+    <span>Passive Skills</span>
+    <WinControls />
+  </header>
+)
+/** Screen height the title and its buttons take from the map. */
+const TITLE_H = 96
+
+/** How far past the tree's edge the view may go, as a part of the tree's size. */
+const PADDING = 0.15
+type Size = { w: number; h: number }
+/** Tree units per pixel at which the tree and its padding just fill the window: the furthest zoom out. */
+const farthest = (b: TreeLayout['bounds'], z: Size) =>
+  Math.max((b.maxX - b.minX) / z.w, (b.maxY - b.minY) / Math.max(200, z.h - TITLE_H)) * (1 + PADDING * 2)
+/** How far out the furthest passive is, against an ellipse that just fits the tree's bounds (a little over 1). */
+const roundness = ({ nodes, bounds: b }: TreeLayout) =>
+  Math.max(1, ...nodes.filter((n) => !n.asc).map((n) => Math.hypot((2 * n.x - b.minX - b.maxX) / (b.maxX - b.minX), (2 * n.y - b.minY - b.maxY) / (b.maxY - b.minY))))
+/** Keeps a view on the tree. The tree is round, so its middle stays within an ellipse; close in, where the
+ *  padding would be more than a screen of nothing, it stops while part of the tree still shows. */
+function keepOnTree(v: View, { b, z, round }: { b: TreeLayout['bounds']; z: Size; round: number }): View {
+  const axis = (min: number, max: number, px: number, title: number) => {
+    const past = Math.min((max - min) * PADDING, px * 0.35 * v.s)
+    const lo = min - past + (px / 2 - title) * v.s
+    const hi = max + past - (px / 2) * v.s
+    return { mid: (lo + hi) / 2, r: Math.max(0, (hi - lo) / 2) }
+  }
+  const x = axis(b.minX, b.maxX, z.w, 0)
+  const y = axis(b.minY, b.maxY, z.h, TITLE_H)
+  const within = (n: number) => Math.max(-1, Math.min(1, n))
+  const dx = x.r ? (v.cx - x.mid) / x.r : 0
+  const dy = y.r ? (v.cy - y.mid) / y.r : 0
+  const k = 1 / Math.max(1, Math.hypot(dx, dy) / round)
+  return { s: v.s, cx: x.mid + within(dx * k) * x.r, cy: y.mid + within(dy * k) * y.r }
 }
 
 export default function TreeEditor() {
@@ -38,16 +98,37 @@ export default function TreeEditor() {
   const [alloc, setAlloc] = useState<Alloc>(new Map())
   const [ascId, setAscId] = useState<string>('')
   const [mode, setMode] = useState<Mode>(0)
+  const [attrs, setAttrs] = useState<Attrs>(new Map())
+  /** What attribute passives on the way to something else grant: the last one picked. */
+  const [travel, setTravel] = useState<string>(() => localStorage.getItem('tree.attribute') ?? 'Strength')
+  useEffect(() => localStorage.setItem('tree.attribute', travel), [travel])
+  const [asking, setAsking] = useState(0) // attribute node or jewel socket whose choices are open
+  const [socks, setSocks] = useState<Socks>(new Map())
+  /** The build's jewels, made in its gear section: slot -> text, and what each one is. */
+  const [jewels, setJewels] = useState<{ slot: string; text: string; info: JewelInfo | null }[]>([])
+  const [gear, setGear] = useState<string[]>([])
+  const padOn = usePadConnected()
+  const padSwap = usePadSwap()
   const [dirty, setDirty] = useState(false)
-  const [history, setHistory] = useState<{ alloc: Alloc; ascId: string }[]>([])
+  const [history, setHistory] = useState<{ alloc: Alloc; ascId: string; attrs: Attrs; socks: Socks }[]>([])
   const [msg, setMsg] = useState<{ kind: 'info' | 'error'; text: string } | null>(null)
   const [query, setQuery] = useState('')
   const [hover, setHover] = useState<{ h: number; x: number; y: number } | null>(null)
-  const [view, setView] = useState<View>({ cx: 0, cy: 0, s: 12 })
-  const [size, setSize] = useState({ w: 1200, h: 800 })
+  const [view, setRawView] = useState<View>({ cx: 0, cy: 0, s: 12 })
+  // Every move goes through here, so the view can't leave the tree.
+  const area = useRef<{ b: TreeLayout['bounds']; z: Size; round: number } | null>(null)
+  const setView = (next: View | ((v: View) => View)) =>
+    setRawView((v) => {
+      const n = typeof next === 'function' ? next(v) : next
+      return area.current ? keepOnTree(n, area.current) : n
+    })
+  const clampZoom = (s: number) => Math.max(0.75, Math.min(s, area.current ? farthest(area.current.b, area.current.z) : 60))
+  const [size, setSize] = useState({ w: 0, h: 0 }) // 0 until measured
   const boxRef = useRef<HTMLDivElement>(null)
   const dirtyRef = useRef(false)
   dirtyRef.current = dirty
+  const savedAttrs = useRef<Record<string, string>>({})
+  const savedSocks = useRef<Record<string, string>>({})
   const loaded = useRef<Alloc>(new Map()) // allocation as read from the file
 
   // ---- load ----
@@ -55,9 +136,38 @@ export default function TreeEditor() {
     window.poe.tree.layout().then((r) => (r.ok ? setLayout(r.data) : setMsg({ kind: 'error', text: r.error })))
   }, [])
 
+  const listed = useRef(0)
+  const [reading, setReading] = useState(false)
+  async function listJewels(r: BuildJewels) {
+    const id = ++listed.current
+    setGear(r.gear)
+    setJewels((old) => r.items.map((j) => ({ ...j, info: old.find((o) => o.text === j.text)?.info ?? null })))
+    setReading(r.items.length > 0)
+    if (!r.items.length) return
+    const about = await window.poe.tree.jewelInfo(r.items.map((j) => j.text))
+    if (id !== listed.current) return // a newer list came meanwhile
+    setReading(false)
+    if (about.ok) setJewels(r.items.map((j, i) => ({ ...j, info: about.data[i] })))
+    else setMsg({ kind: 'error', text: `The jewels could not be read: ${about.error}` })
+  }
+  // made, changed or removed in the gear section
+  useEffect(
+    () =>
+      window.poe.on('sim:changed', (p) => {
+        if ((p as { file: string }).file === file) window.poe.tree.jewels(file).then((r) => r.ok && void listJewels(r.data))
+      }),
+    [file]
+  )
+
   async function loadBuild() {
     try {
+      const own = unwrap(await window.poe.tree.jewels(file))
+      savedSocks.current = own.sockets
+      void listJewels(own)
+      const chosen = unwrap(await window.poe.tree.attributes(file))
+      savedAttrs.current = chosen
       setBuild(unwrap(await window.poe.builds.read(file)))
+      setAsking(0)
       setDirty(false)
       setHistory([])
     } catch (e) {
@@ -86,6 +196,35 @@ export default function TreeEditor() {
     return { byHash, byId, adj, classNames }
   }, [layout])
 
+  // ---- jewels ----
+  const infoOf = useMemo(() => new Map(jewels.flatMap((j): [string, JewelInfo][] => (j.info ? [[j.slot, j.info]] : []))), [jewels])
+  /** Until the jewels in the sockets are read (the engine takes a few seconds to start), a change could drop
+   *  passives that only a jewel keeps: true, with a word about it, while that is so. */
+  function wait(): boolean {
+    if (!reading || ![...socks.values()].some((slot) => jewels.some((j) => j.slot === slot && !j.info))) return false
+    setMsg({ kind: 'info', text: 'Reading the socketed jewels, one moment…' })
+    return true
+  }
+  /** Sockets opened by a jewel (Voices) or an item. */
+  function granted(a: Alloc, k: Socks): Set<number> {
+    if (!layout || !g) return new Set()
+    const voices = Math.max(0, ...[...k].filter(([h]) => a.has(h)).map(([, slot]) => voicesOf(infoOf.get(slot))))
+    return new Set(grantedSockets(layout.nodes, voices, gear).map((n) => n.h))
+  }
+  const opened = useMemo(() => granted(alloc, socks), [alloc, socks, infoOf, gear, layout, g])
+  /** The jewels at work: in a socket the build has. */
+  const inPlace = (a: Alloc, k: Socks): Placed[] => {
+    if (!g) return []
+    const open = granted(a, k)
+    const wider = Math.max(0, ...[...a.keys()].map((h) => widerBy(g.byHash.get(h))))
+    return [...k].flatMap(([h, slot]) => {
+      const n = g.byHash.get(h)
+      const info = infoOf.get(slot)
+      return n && info && (a.has(h) || open.has(h)) ? [placed(n, slot, info, wider, layout!.nodes)] : []
+    })
+  }
+  const working = useMemo(() => inPlace(alloc, socks), [alloc, socks, infoOf, gear, layout, g])
+
   // Build -> allocation (whenever a build is loaded).
   useEffect(() => {
     if (!build || !g) return
@@ -102,6 +241,13 @@ export default function TreeEditor() {
     loaded.current = new Map(a)
     setAlloc(a)
     setAscId(build.ascendancy ?? '')
+    setSocks(new Map(Object.entries(savedSocks.current).flatMap(([id, slot]): [number, string][] => (g.byId.has(id) ? [[g.byId.get(id)!.h, slot]] : []))))
+    const known = new Set(layout!.attributes.map((x) => x.name))
+    setAttrs(new Map([...a.keys()].flatMap((h): [number, string][] => {
+      const n = g.byHash.get(h)!
+      const v = n.kind === 'attribute' ? savedAttrs.current[n.id] : undefined
+      return v && known.has(v) ? [[h, v]] : []
+    })))
   }, [build, g])
 
   const asc: TreeAscendancy | undefined = layout?.ascendancies.find((a) => a.id === ascId)
@@ -113,6 +259,9 @@ export default function TreeEditor() {
     if (!hasThird && mode === 3) setMode(0)
   }, [hasThird, mode])
 
+  // The map exists only once both the tree and the build are read, in whichever order they come.
+  const shown = Boolean(layout && build)
+
   // Controller: the free cursor pushing against an edge of the map pans it that way (screen px).
   useEffect(() => {
     const el = boxRef.current
@@ -121,9 +270,24 @@ export default function TreeEditor() {
       const { dx, dy } = (e as CustomEvent<{ dx: number; dy: number }>).detail
       setView((v) => ({ ...v, cx: v.cx + dx * v.s, cy: v.cy + dy * v.s }))
     }
+    // right stick: zoom about the cursor, a little every frame
+    const zoom = (e: Event) => {
+      const { k, x, y } = (e as CustomEvent<{ k: number; x: number; y: number }>).detail
+      const r = el.getBoundingClientRect()
+      const [dx, dy] = [x - r.left - r.width / 2, y - r.top - r.height / 2]
+      setAsking(0)
+      setView((v) => {
+        const s = clampZoom(v.s * k)
+        return { s, cx: v.cx + dx * (v.s - s), cy: v.cy + dy * (v.s - s) }
+      })
+    }
     el.addEventListener('pad-pan', pan)
-    return () => el.removeEventListener('pad-pan', pan)
-  }, [layout])
+    el.addEventListener('pad-zoom', zoom)
+    return () => {
+      el.removeEventListener('pad-pan', pan)
+      el.removeEventListener('pad-zoom', zoom)
+    }
+  }, [shown])
 
   // Fit the main tree once the size and layout are known.
   const fitted = useRef(false)
@@ -133,9 +297,11 @@ export default function TreeEditor() {
     const ro = new ResizeObserver(([e]) => setSize({ w: e.contentRect.width, h: e.contentRect.height }))
     ro.observe(el)
     return () => ro.disconnect()
-  }, [layout])
+  }, [shown])
   useEffect(() => {
-    if (!layout || fitted.current || size.w < 50) return
+    if (!layout || size.w < 50) return
+    area.current = { b: layout.bounds, z: size, round: area.current?.round ?? roundness(layout) }
+    if (fitted.current) return setView((v) => ({ ...v, s: clampZoom(v.s) })) // the window changed size
     fitted.current = true
     fitView()
   }, [layout, size])
@@ -143,12 +309,41 @@ export default function TreeEditor() {
   function fitView() {
     if (!layout) return
     const b = layout.bounds
-    setView({ cx: (b.minX + b.maxX) / 2, cy: (b.minY + b.maxY) / 2, s: Math.max((b.maxX - b.minX) / size.w, (b.maxY - b.minY) / size.h) * 1.05 })
+    const s = Math.max((b.maxX - b.minX) / size.w, (b.maxY - b.minY) / Math.max(200, size.h - TITLE_H)) * 1.03
+    setView({ cx: (b.minX + b.maxX) / 2, cy: (b.minY + b.maxY) / 2 - (TITLE_H / 2) * s, s })
   }
 
+  const optionOf = (n: TreeNodeView) => n.options?.[asc?.name ?? ''] ?? n.options?.[className]
+  /** On the tree now: the chosen ascendancy's nodes, and hidden passives only once they are unlocked. */
+  const visible = (n: TreeNodeView) => (!n.asc || n.asc === ascId) && (!n.needs || alloc.has(n.h) || n.needs.every((h) => alloc.has(h))) && (!n.granted || opened.has(n.h))
+
   // ---- allocation rules ----
+  /** What a walk from the class start gets to with regular points, and one weapon set's. Jewels on the way
+   *  open other starting points (Split Personality) and passives that need no connection (Controlled Metamorphosis). */
+  function connected(m: Mode, a: Alloc, k: Socks): { on: Set<number>; roots: number[]; free: Placed[] } {
+    const roots = root === undefined ? [] : [root]
+    const on = new Set(roots)
+    if (!g || !layout) return { on, roots, free: [] }
+    const jewelsIn = inPlace(a, k)
+    let free: Placed[] = []
+    const q = [...roots]
+    for (;;) {
+      while (q.length)
+        for (const nb of g.adj.get(q.shift()!) ?? []) {
+          const s = a.get(nb)
+          if (!on.has(nb) && (s === 0 || (s !== undefined && s === m)) && !g.byHash.get(nb)?.asc) (on.add(nb), q.push(nb))
+        }
+      const live = jewelsIn.filter((p) => on.has(p.node.h))
+      free = live.filter((p) => p.info.free)
+      for (const p of live) {
+        const r = p.info.start && layout.classes.find((c) => c.name === p.info.start)?.root
+        if (r && !on.has(r)) (on.add(r), roots.push(r), q.push(r))
+      }
+      if (!q.length) return { on, roots, free }
+    }
+  }
   /** Which nodes can be walked for a node's tree, and where walking starts. */
-  function scope(n: TreeNodeView, m: Mode, a: Alloc): { allowed: (h: number) => boolean; sources: number[] } | null {
+  function scope(n: TreeNodeView, m: Mode, a: Alloc): { allowed: (h: number) => boolean; sources: number[]; free?: boolean } | null {
     if (!g) return null
     if (n.asc) {
       if (!asc || n.asc !== asc.id) return null
@@ -156,16 +351,19 @@ export default function TreeEditor() {
       return { allowed: (h) => g.byHash.get(h)?.asc === asc.id, sources }
     }
     if (root === undefined) return null
-    const sources = [root, ...[...a].filter(([h, s]) => !g.byHash.get(h)?.asc && (s === 0 || s === m)).map(([h]) => h)]
-    return { allowed: (h) => { const x = g.byHash.get(h); return !!x && !x.asc && (x.kind !== 'classStart' || h === root) }, sources }
+    const c = connected(m, a, socks)
+    const free = c.free.some((p) => near(p, n))
+    const sources = [...c.on]
+    return { allowed: (h) => { const x = g.byHash.get(h); return !!x && !x.asc && visible(x) && (x.kind !== 'classStart' || c.roots.includes(h)) }, sources, free }
   }
 
   /** Shortest path of new nodes needed to reach `target` (empty if impossible). */
   function pathTo(target: number, m: Mode, a: Alloc): number[] {
     const n = g?.byHash.get(target)
-    if (!g || !n || a.has(target) || n.kind === 'classStart' || n.kind === 'ascStart') return []
+    if (!g || !n || a.has(target) || n.granted !== undefined || n.kind === 'classStart' || n.kind === 'ascStart') return []
     const sc = scope(n, m, a)
     if (!sc) return []
+    if (sc.free) return [target] // needs no way to it
     const prev = new Map<number, number>()
     const seen = new Set(sc.sources)
     const queue = [...sc.sources]
@@ -186,7 +384,7 @@ export default function TreeEditor() {
   }
 
   /** Drop nodes that lost their connection to the class start (or ascendancy start). */
-  function prune(a: Alloc): Alloc {
+  function prune(a: Alloc, k: Socks = socks): Alloc {
     if (!g) return a
     const reach = (starts: number[], ok: (h: number) => boolean) => {
       const seen = new Set(starts)
@@ -195,10 +393,7 @@ export default function TreeEditor() {
       return seen
     }
     const out: Alloc = new Map()
-    const main0 = root !== undefined ? reach([root], (h) => a.get(h) === 0 && !g.byHash.get(h)?.asc) : new Set<number>()
-    const sets = ([1, 2, 3] as const).map((k) =>
-      root !== undefined ? reach([root], (h) => (a.get(h) === 0 || a.get(h) === k) && !g.byHash.get(h)?.asc) : new Set<number>()
-    )
+    const ways = ([0, 1, 2, 3] as const).map((m) => connected(m, a, k))
     const ascReach = asc ? reach([asc.start], (h) => a.has(h) && g.byHash.get(h)?.asc === asc.id) : new Set<number>()
     const three = [...ascReach].some((h) => extraSet(g.byHash.get(h)))
     for (const [h, s] of a) {
@@ -207,38 +402,88 @@ export default function TreeEditor() {
       if (s === 3 && !three && !n.asc) continue // the third set went with its ascendancy node
       if (n.asc) {
         if (ascReach.has(h)) out.set(h, 0)
-      } else if (s === 0 ? main0.has(h) : sets[s - 1].has(h)) out.set(h, s)
+      } else if (ways[s].on.has(h) || ways[s].free.some((p) => near(p, n))) out.set(h, s)
     }
     return out
   }
 
-  function commit(next: Alloc, nextAsc = ascId) {
-    setHistory((h) => [...h.slice(-99), { alloc, ascId }])
+  /** Attribute choices you can make now (Pathfinder's three extra ones need their notable). */
+  const choices = (a: Alloc) => (layout?.attributes ?? []).filter((x) => !x.needs?.length || x.needs.some((h) => a.has(h)))
+
+  function commit(next: Alloc, nextAsc = ascId, nextAttrs = attrs, nextSocks = socks) {
+    const can = new Set(choices(next).map((x) => x.name))
+    const basic = BASIC.includes(travel as (typeof BASIC)[number]) ? travel : 'Strength'
+    if (!can.has(travel)) setTravel(basic)
+    setHistory((h) => [...h.slice(-99), { alloc, ascId, attrs, socks }])
+    setAttrs(new Map([...nextAttrs].filter(([h]) => next.has(h)).map(([h, v]) => [h, can.has(v) ? v : basic])))
+    const open = granted(next, nextSocks)
+    setSocks(new Map([...nextSocks].filter(([h]) => next.has(h) || open.has(h))))
+    setAsking(0)
     setAlloc(next)
     setAscId(nextAsc)
     setDirty(true)
   }
 
   function clickNode(h: number) {
-    if (!g) return
+    if (!g || wait()) return
     const n = g.byHash.get(h)
     if (!n || n.kind === 'classStart' || n.kind === 'ascStart') return
     if (root === undefined) return setMsg({ kind: 'error', text: 'Pick a class and ascendancy first.' })
-    if (alloc.has(h)) {
-      const next = new Map(alloc)
-      next.delete(h)
-      return commit(prune(next))
-    }
+    // an attribute passive opens its choices; clicking it again refunds it
+    if (n.kind === 'attribute' && asking !== h && (alloc.has(h) || pathTo(h, mode, alloc).length)) return setAsking(h)
+    // a jewel socket opens the build's jewels
+    if (isSocket(n) && (alloc.has(h) || opened.has(h))) return setAsking(asking === h ? 0 : h)
+    if (alloc.has(h)) return refund(h)
+    if (asking === h) return setAsking(0)
     const path = pathTo(h, n.asc ? 0 : mode, alloc)
     if (!path.length) return setMsg({ kind: 'error', text: n.asc ? "That node isn't in this build's ascendancy." : "Can't reach that node from your tree." })
     const next = new Map(alloc)
     for (const p of path) next.set(p, g.byHash.get(p)?.asc ? 0 : mode)
-    commit(next)
+    commit(next, ascId, withAttrs(path, travel))
+    if (isSocket(n)) setAsking(h)
   }
+
+  /** Put a jewel in a socket ('' empties it). It leaves the socket it was in. */
+  function pickJewel(h: number, slot: string) {
+    if ((socks.get(h) ?? '') === slot) return setAsking(0)
+    const next: Socks = new Map([...socks].filter(([o, s]) => o !== h && s !== slot))
+    if (slot) next.set(h, slot)
+    commit(prune(alloc, next), ascId, attrs, next)
+  }
+  /** Why a jewel can't go in this socket now. */
+  function blocked(n: TreeNodeView, slot: string, j: JewelInfo): string | undefined {
+    const bad = misfit(n, j)
+    if (bad || !j.limit) return bad
+    const others = working.filter((p) => p.node.h !== n.h && p.slot !== slot && p.info.name === j.name).length
+    return others >= j.limit ? `limited to ${j.limit}` : undefined
+  }
+
+  const isAttr = (h: number) => g?.byHash.get(h)?.kind === 'attribute'
+  const withAttrs = (path: number[], v: string): Attrs => new Map([...attrs, ...path.filter(isAttr).map((h): [number, string] => [h, v])])
+
+  function refund(h: number) {
+    if (!alloc.has(h) || wait()) return
+    const next = new Map(alloc)
+    next.delete(h)
+    const left: Socks = new Map([...socks].filter(([o]) => o !== h))
+    commit(prune(next, left), ascId, attrs, left)
+  }
+
+  /** An attribute picked from a passive's choices: changes it, or allocates the way to it. */
+  function pickAttr(h: number, v: string) {
+    if (wait()) return
+    const path = alloc.has(h) ? [h] : pathTo(h, mode, alloc)
+    const next = new Map(alloc)
+    if (!alloc.has(h)) for (const p of path) next.set(p, mode)
+    setTravel(v)
+    if (alloc.has(h) && attrs.get(h) === v) return setAsking(0)
+    commit(next, ascId, withAttrs(path, v))
+  }
+  const unset = [...alloc.keys()].filter((h) => isAttr(h) && !attrs.has(h))
 
   function changeAscendancy(id: string) {
     const next = layout?.ascendancies.find((a) => a.id === id)
-    if (!next) return
+    if (!next || wait()) return
     const sameClass = next.className === className
     if (!sameClass && alloc.size && !confirm(`Switch to ${next.name}? A different class starts elsewhere on the tree, so all ${alloc.size} allocated passives will be cleared.`)) return
     // Keep the main tree when staying in the same class; ascendancy points never carry over.
@@ -252,6 +497,9 @@ export default function TreeEditor() {
     setHistory((h) => h.slice(0, -1))
     setAlloc(last.alloc)
     setAscId(last.ascId)
+    setAttrs(last.attrs)
+    setSocks(last.socks)
+    setAsking(0)
     setDirty(true)
   }
 
@@ -282,11 +530,30 @@ export default function TreeEditor() {
       const n = g.byHash.get(h)!
       passives.push(s ? { id: n.id, weapon_set: s } : { id: n.id })
     }
-    const r = await window.poe.builds.write(file, { ...build, ascendancy: ascId || build.ascendancy, passives })
+    const chosen = Object.fromEntries([...attrs].map(([h, v]) => [g.byHash.get(h)!.id, v]))
+    const r = await window.poe.tree.save(file, { ...build, ascendancy: ascId || build.ascendancy, passives }, chosen, socketed())
     if (!r.ok) return setMsg({ kind: 'error', text: r.error })
     setDirty(false)
     setMsg({ kind: 'info', text: `Saved ${passives.length} passives to ${r.data.file}. Re-open the build in game to see it.` })
   }
+
+  const socketed = () => Object.fromEntries([...socks].filter(([h]) => g!.byHash.has(h)).map(([h, slot]) => [g!.byHash.get(h)!.id, slot]))
+
+  // The simulator counts unsaved changes as they are made (the build file is only written by Save).
+  useEffect(() => {
+    if (!g) return
+    if (!dirty) return void window.poe.tree.draft(file, null)
+    const t = setTimeout(() => {
+      const id = (h: number) => g.byHash.get(h)!.id
+      void window.poe.tree.draft(file, {
+        ascendancy: ascId,
+        passives: [...alloc].map(([h, s]) => (s ? { id: id(h), weapon_set: s } : { id: id(h) })),
+        attributes: Object.fromEntries([...attrs].map(([h, v]) => [id(h), v])),
+        sockets: socketed()
+      })
+    }, 200)
+    return () => clearTimeout(t)
+  }, [g, dirty, alloc, attrs, socks, ascId])
 
   // ---- view: pan and zoom ----
   const drag = useRef<{ x: number; y: number; cx: number; cy: number; moved: boolean; node: number } | null>(null)
@@ -297,14 +564,22 @@ export default function TreeEditor() {
   function onWheel(e: RWheelEvent) {
     const k = e.deltaY > 0 ? 1.18 : 1 / 1.18
     const p = toWorld(e.clientX, e.clientY)
-    const s = Math.min(60, Math.max(0.6, view.s * k))
+    const s = clampZoom(view.s * k)
+    setAsking(0)
     setView({ s, cx: p.x - (p.x - view.cx) * (s / view.s), cy: p.y - (p.y - view.cy) * (s / view.s) })
   }
-  /** Node under the pointer. Pointer capture retargets events to the canvas, so look it up by position. */
-  function nodeAt(e: RPointerEvent): number {
-    const own = Number((e.target as Element).getAttribute?.('data-h'))
-    if (own) return own
-    return Number(document.elementFromPoint(e.clientX, e.clientY)?.getAttribute('data-h')) || 0
+  /** Node under the pointer: the nearest one whose frame it is in (a little more when zoomed out). */
+  function nodeAt(e: { clientX: number; clientY: number }): number {
+    if (!layout) return 0
+    const p = toWorld(e.clientX, e.clientY)
+    let best = 0
+    let d = Infinity
+    for (const n of layout.nodes) {
+      if (!visible(n) || n.kind === 'classStart') continue
+      const k = Math.hypot(n.x - p.x, n.y - p.y)
+      if (k < d && k < Math.max(sizeOf(n).frame * 0.95, 6 * view.s)) [best, d] = [n.h, k]
+    }
+    return best
   }
   function onPointerDown(e: RPointerEvent) {
     if (e.button !== 0) return
@@ -324,6 +599,7 @@ export default function TreeEditor() {
       if (d.moved) {
         setView((v) => ({ ...v, cx: d.cx - dx * v.s, cy: d.cy - dy * v.s }))
         setHover(null)
+        setAsking(0)
         return
       }
     }
@@ -337,6 +613,7 @@ export default function TreeEditor() {
     if (d && !d.moved) {
       const h = nodeAt(e) || d.node
       if (h) clickNode(h)
+      else setAsking(0)
     }
   }
   function centerOn(h: number, s = Math.min(view.s, 2.2)) {
@@ -345,64 +622,163 @@ export default function TreeEditor() {
   }
 
   // ---- derived for drawing ----
-  const preview = useMemo(() => (hover && g && !alloc.has(hover.h) ? pathTo(hover.h, g.byHash.get(hover.h)?.asc ? 0 : mode, alloc) : []), [hover?.h, alloc, mode, g, ascId])
+  const preview = useMemo(() => (hover && g && !alloc.has(hover.h) ? pathTo(hover.h, g.byHash.get(hover.h)?.asc ? 0 : mode, alloc) : []), [hover?.h, alloc, mode, g, ascId, socks, infoOf])
   const previewSet = useMemo(() => new Set(preview), [preview])
+  /** Passives that jewels in range change, whether you have them yet or not. */
+  const changed = useMemo(() => {
+    const out = new Map<number, NonNullable<ReturnType<typeof change>>>()
+    if (layout && working.some((p) => p.radius))
+      for (const n of layout.nodes) {
+        const c = visible(n) && change(n, display(n), working)
+        if (c) out.set(n.h, c)
+      }
+    return out
+  }, [layout, working, attrs, ascId])
   const q = query.trim().toLowerCase()
   const matches = useMemo(() => {
     if (!g || q.length < 2) return [] as number[]
     return layout!.nodes
-      .filter((n) => (!n.asc || n.asc === ascId) && [display(n).name, ...display(n).stats].some((t) => t.toLowerCase().includes(q)))
+      .filter((n) => (!n.asc || n.asc === ascId) && [display(n).name, ...display(n).stats, ...(changed.get(n.h)?.lines ?? []).map((l) => l.text)].some((t) => t.toLowerCase().includes(q)))
       .map((n) => n.h)
-  }, [q, layout, ascId, className])
+  }, [q, layout, ascId, className, changed])
   const matchSet = useMemo(() => new Set(matches), [matches])
   const matchIdx = useRef(0)
 
   function display(n: TreeNodeView): { name: string; stats: string[] } {
-    const o = n.options?.[asc?.name ?? ''] ?? n.options?.[className]
+    const v = attrs.get(n.h)
+    const o = v ? layout?.attributes.find((a) => a.name === v) : optionOf(n)
     return o ? { name: o.name, stats: o.stats } : { name: n.name, stats: n.stats }
   }
 
-  const visible = (n: TreeNodeView) => !n.asc || n.asc === ascId
-  const edgeD = useMemo(() => {
-    if (!layout || !g) return { idle: '', on: ['', '', '', ''] }
-    let idle = ''
-    const on = ['', '', '', '']
-    for (const e of layout.edges) {
-      const a = g.byHash.get(e.a)!
-      const b = g.byHash.get(e.b)!
-      if (!visible(a) || !visible(b)) continue
-      const seg = e.arc && e.arc.r ? `M${a.x.toFixed(0)} ${a.y.toFixed(0)}A${e.arc.r} ${e.arc.r} 0 0 ${e.arc.sweep} ${b.x.toFixed(0)} ${b.y.toFixed(0)}` : `M${a.x.toFixed(0)} ${a.y.toFixed(0)}L${b.x.toFixed(0)} ${b.y.toFixed(0)}`
-      const aOn = alloc.has(e.a) || a.kind === 'classStart' || a.kind === 'ascStart'
-      const bOn = alloc.has(e.b) || b.kind === 'classStart' || b.kind === 'ascStart'
-      const startOk = (x: TreeNodeView) => x.kind !== 'classStart' || x.h === root
-      if (aOn && bOn && startOk(a) && startOk(b) && (alloc.has(e.a) || alloc.has(e.b))) on[Math.max(alloc.get(e.a) ?? 0, alloc.get(e.b) ?? 0)] += seg
-      else idle += seg
+  // ---- the picture ----
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const gl = useRef<TreeGl | null>(null)
+  const [pictures, setPictures] = useState(0) // counts loaded images (and a restored graphics card)
+  const ready = Boolean(layout && g && build)
+  useEffect(() => {
+    const c = canvasRef.current
+    if (!c) return
+    const start = () => {
+      try {
+        gl.current = new TreeGl(c, () => setPictures((n) => n + 1), (text) => setMsg({ kind: 'error', text }))
+        setPictures((n) => n + 1)
+      } catch (e) {
+        setMsg({ kind: 'error', text: (e as Error).message })
+      }
     }
-    return { idle, on }
-  }, [layout, g, alloc, ascId, root])
+    const lost = (e: Event) => {
+      e.preventDefault()
+      gl.current = null
+    }
+    start()
+    c.addEventListener('webglcontextlost', lost)
+    c.addEventListener('webglcontextrestored', start)
+    return () => {
+      c.removeEventListener('webglcontextlost', lost)
+      c.removeEventListener('webglcontextrestored', start)
+      gl.current?.dispose()
+      gl.current = null
+    }
+  }, [ready])
 
-  const previewD = useMemo(() => {
-    if (!g || !preview.length) return ''
-    let d = ''
-    const inPath = (h: number) => previewSet.has(h) || alloc.has(h) || h === root || h === asc?.start
-    for (const e of layout!.edges) if ((previewSet.has(e.a) || previewSet.has(e.b)) && inPath(e.a) && inPath(e.b)) {
-      const a = g.byHash.get(e.a)!
-      const b = g.byHash.get(e.b)!
-      d += e.arc && e.arc.r ? `M${a.x} ${a.y}A${e.arc.r} ${e.arc.r} 0 0 ${e.arc.sweep} ${b.x} ${b.y}` : `M${a.x} ${a.y}L${b.x} ${b.y}`
+  const losing = useMemo(() => {
+    if (!hover || !alloc.has(hover.h) || asking || isSocket(g!.byHash.get(hover.h)!)) return new Set<number>()
+    const next = new Map(alloc)
+    next.delete(hover.h)
+    const left = prune(next, new Map([...socks].filter(([o]) => o !== hover.h)))
+    return new Set([...alloc.keys()].filter((h) => !left.has(h)))
+  }, [hover?.h, alloc, g, ascId, asking, socks, infoOf])
+  const attrIcon = useMemo(() => new Map(layout?.attributes.map((a) => [a.name, a.icon]) ?? []), [layout])
+  // what a click would allocate; an open choice keeps showing its own way
+  const way = useMemo(() => (asking && !alloc.has(asking) ? new Set(pathTo(asking, mode, alloc)) : previewSet), [asking, previewSet, alloc, mode, g])
+
+  useEffect(() => {
+    if (!gl.current || !layout || !g) return
+    drawScene(gl.current, {
+      layout,
+      byHash: g.byHash,
+      shows: visible,
+      icon: (n) => (n.kind === 'attribute' && attrs.has(n.h) ? attrIcon.get(attrs.get(n.h)!) : (optionOf(n)?.icon ?? n.icon)),
+      alloc,
+      path: way,
+      losing,
+      hover: asking || hover?.h || 0,
+      found: matchSet,
+      root,
+      ascStart: asc?.start,
+      jewels: working,
+      changed,
+      lit: asking || hover?.h || 0,
+      open: opened,
+      art: asc?.name ?? ''
+    })
+  }, [layout, g, alloc, attrs, way, losing, hover?.h, asking, matchSet, root, ascId, ready, working, changed, opened, pictures === 1])
+  useEffect(() => {
+    if (!size.w || !size.h) return
+    const id = requestAnimationFrame(() => gl.current?.draw(view, size.w, size.h))
+    return () => cancelAnimationFrame(id)
+  })
+
+  // Ctrl+Z undoes the last change; 1, 2, 3 give the attribute passive under the cursor Strength,
+  // Dexterity or Intelligence. The search box keeps its keys.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.shiftKey || e.altKey || e.metaKey || e.target instanceof HTMLInputElement) return
+      if (e.ctrlKey) {
+        if (e.key.toLowerCase() !== 'z') return
+        e.preventDefault()
+        return undo()
+      }
+      const name = BASIC[['1', '2', '3'].indexOf(e.key)]
+      const h = asking || hover?.h || 0
+      if (!name || e.repeat || !isAttr(h)) return
+      e.preventDefault()
+      if (alloc.has(h) || pathTo(h, mode, alloc).length) pickAttr(h, name)
+      else setMsg({ kind: 'error', text: root === undefined ? 'Pick a class and ascendancy first.' : "Can't reach that node from your tree." })
     }
-    return d
-  }, [preview, alloc, g])
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  })
+
+  // Choices: Escape (B on a controller) closes them; the controller starts on the current one.
+  const pickRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!asking) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.stopPropagation()
+      e.preventDefault()
+      setAsking(0)
+    }
+    addEventListener('keydown', onKey, true)
+    const id = padOn ? requestAnimationFrame(() => {
+      const b = pickRef.current?.querySelector<HTMLElement>('button.on') ?? pickRef.current?.querySelector<HTMLElement>('button')
+      if (b) padFocus(b)
+    }) : 0
+    return () => {
+      removeEventListener('keydown', onKey, true)
+      cancelAnimationFrame(id)
+      if (padOn) padResume()
+    }
+  }, [asking])
+
+  // The D-pad's targets: found once the view is still, so nothing heavy happens while it moves.
+  const [still, setStill] = useState<View | null>(null)
+  useEffect(() => {
+    if (!padOn) return
+    const id = setTimeout(() => setStill(view), 180)
+    return () => clearTimeout(id)
+  }, [view, padOn])
+  const stops = useMemo(() => {
+    if (!layout || !still || still.s >= 5) return []
+    const [w, h] = [(size.w / 2) * still.s, (size.h / 2) * still.s]
+    return layout.nodes.filter((n) => n.kind !== 'classStart' && visible(n) && Math.abs(n.x - still.cx) < w && Math.abs(n.y - still.cy) < h)
+  }, [still, size, layout, alloc, ascId])
 
   if (!layout || !g || !build)
     return (
       <div className="tree-app win">
-        <header className="tree-bar">
-          <div className="title-plate small">
-            <span>Passive Tree</span>
-          </div>
-          <span className="grow" />
-          <WinControls />
-        </header>
+        <Title />
         <div className="tree-loading">{msg ? <span className="bad">{msg.text}</span> : 'Loading the passive tree…'}</div>
       </div>
     )
@@ -416,133 +792,219 @@ export default function TreeEditor() {
     else counts.main++
   }
   const modes: Mode[] = hasThird ? [0, 1, 2, 3] : [0, 1, 2]
-  const vb = `${view.cx - (size.w / 2) * view.s} ${view.cy - (size.h / 2) * view.s} ${size.w * view.s} ${size.h * view.s}`
-  const labels = view.s < 3.2
+  const attrCount = (name: string) => [...attrs.values()].filter((v) => v === name).length
+  const place = (n: TreeNodeView) => ({ left: (n.x - view.cx) / view.s + size.w / 2, top: (n.y - view.cy) / view.s + size.h / 2 })
+  const asked = asking ? g.byHash.get(asking) : undefined
+  /** Next to a passive, inside the map. */
+  const beside = (n: TreeNodeView) => {
+    const p = place(n)
+    const r = sizeOf(n).frame / view.s + 14
+    const left = p.left + r + 330 < size.w ? p.left + r : Math.max(8, p.left - r - 330)
+    const top = Math.max(8, Math.min(p.top - 60, size.h - 340))
+    return { left, top, maxHeight: size.h - top - 8 }
+  }
+  const an = asked?.kind === 'attribute' ? asked : undefined
+  const jn = asked && isSocket(asked) ? asked : undefined
   const hn = hover ? g.byHash.get(hover.h) : undefined
-  const hd = hn ? display(hn) : null
+  const hc = hn && changed.get(hn.h)
+  const hj = hn && isSocket(hn) ? jewels.find((j) => j.slot === socks.get(hn.h)) : undefined
+  const base = hn && display(hn)
+  const hd = base && { name: hc?.name ?? base.name, stats: hc?.lines ?? (hn.kind === 'jewel' && hj ? [] : base.stats).map((text) => ({ text, from: false })) }
 
   return (
     <div className="tree-app win">
-      <header className="tree-bar">
-        <div className="title-plate small">
-          <span>Passive Tree</span>
-        </div>
-        <div className="tree-build">
-          <select className="input" value={ascId} onChange={(e) => changeAscendancy(e.target.value)}>
-            {!asc && <option value="">Pick an ascendancy…</option>}
-            {g.classNames.map((c) => (
-              <optgroup key={c} label={c}>
-                {layout.ascendancies.filter((a) => a.className === c).map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
-        </div>
-        <div className="tree-modes" title="Which points new nodes are paid with">
-          {modes.map((m) => (
-            <button key={m} className={`btn small ${mode === m ? 'primary' : ''} mode-${m}`} title={m === 0 ? 'Spend passive points' : `Spend weapon set ${m} points`} onClick={() => setMode(m)}>
-              {m === 0 ? 'Points' : `Set ${m}`}
-            </button>
-          ))}
-        </div>
-        <span className="grow" />
-        <input
-          className="input tree-search"
-          placeholder="Search nodes…"
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value)
-            matchIdx.current = 0
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && matches.length) centerOn(matches[matchIdx.current++ % matches.length])
-          }}
-        />
-        {q.length >= 2 && <span className="muted small">{matches.length} found</span>}
-        <span className="grow" />
+      <Title />
+      <div className="tree-tools">
         <button className="btn small" onClick={fitView} title="Show the whole tree">Fit</button>
-        {asc && (
-          <button className="btn small" title="Zoom to the ascendancy in the centre" onClick={() => setView({ cx: 0, cy: 0, s: (ASC_RING * 2.3) / Math.min(size.w, size.h) })}>
-            {asc.name}
-          </button>
-        )}
-        <button className="btn small" data-pad-action="undo" disabled={!history.length} onClick={undo}>Undo</button>
-        <button className="btn small" data-pad-action="revert" disabled={!dirty} onClick={loadBuild}>Revert</button>
+        <button className="btn small" data-pad-action="undo" disabled={!history.length} onClick={undo} title="Undo (Ctrl+Z)">Undo</button>
         <button className="btn small primary" data-pad-action="save" disabled={!dirty} onClick={save}>Save</button>
-        <WinControls />
-        <EditorMenu title="Passive Tree" />
-      </header>
-
-      <div className="tree-stats">
-        <span>Passive points <b>{counts.main}</b></span>
-        <span className="ws1">Weapon set 1 <b>{counts.s1}</b></span>
-        <span className="ws2">Weapon set 2 <b>{counts.s2}</b></span>
-        {(hasThird || counts.s3 > 0) && <span className="ws3">Weapon set 3 <b>{counts.s3}</b></span>}
-        <span>Ascendancy <b>{counts.asc}</b>/8</span>
-        <span className="muted">Tree {layout.version} · drag to pan, scroll to zoom, click to allocate or refund</span>
-        {dirty && <span className="bad">Unsaved</span>}
-        {msg && <span className={msg.kind === 'error' ? 'bad' : 'good'}>{msg.text}</span>}
       </div>
+      <EditorMenu title="Passive Tree" />
 
       <div
         ref={boxRef}
         data-pad-pan
-        className="tree-canvas"
+        data-view={`${view.cx} ${view.cy} ${view.s}`}
+        className={`tree-canvas ${hover ? 'over' : ''}`}
         onWheel={onWheel}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerLeave={() => setHover(null)}
+        onContextMenu={(e) => {
+          const h = nodeAt(e)
+          if (h) refund(h)
+        }}
       >
-        <svg width={size.w} height={size.h} viewBox={vb}>
-          {/* The chosen ascendancy sits in the centre circle, as in game. */}
-          <circle className="af-fill" cx={0} cy={0} r={ASC_RING} />
-          <circle className="af-ring" cx={0} cy={0} r={ASC_RING} />
-          <circle className="af-ring inner" cx={0} cy={0} r={ASC_RING - 46} />
-          <path className="te idle" d={edgeD.idle} />
-          <path className="te on0" d={edgeD.on[0]} />
-          <path className="te on1" d={edgeD.on[1]} />
-          <path className="te on2" d={edgeD.on[2]} />
-          <path className="te on3" d={edgeD.on[3]} />
-          {previewD && <path className="te preview" d={previewD} />}
-          {layout.nodes.map((n) => {
-            if (!visible(n)) return null
-            const r = RADIUS[n.kind]
-            const s = alloc.get(n.h)
-            const on = s !== undefined || n.h === root || (asc && n.h === asc.start)
-            const cls = `tn k-${n.kind} ${on ? `on ws${s ?? 0}` : ''} ${previewSet.has(n.h) ? 'pv' : ''} ${matchSet.has(n.h) ? 'hit' : ''} ${n.kind === 'classStart' && n.h !== root ? 'other' : ''}`
-            return n.kind === 'jewel' ? (
-              <rect key={n.h} data-h={n.h} className={cls} x={n.x - r * 0.7} y={n.y - r * 0.7} width={r * 1.4} height={r * 1.4} transform={`rotate(45 ${n.x} ${n.y})`} />
-            ) : (
-              <circle key={n.h} data-h={n.h} className={cls} cx={n.x} cy={n.y} r={r} />
-            )
-          })}
-          {labels &&
-            layout.nodes.map((n) =>
-              visible(n) && (n.kind === 'notable' || n.kind === 'keystone' || n.kind === 'ascStart') ? (
-                <text key={`t${n.h}`} className={`tl ${alloc.has(n.h) ? 'on' : ''}`} x={n.x} y={n.y + RADIUS[n.kind] + 34} fontSize={30}>
-                  {display(n).name}
-                </text>
-              ) : null
-            )}
-        </svg>
+        <canvas ref={canvasRef} />
+        {/* The controller's D-pad steps between passives: it needs something to land on. */}
+        {padOn && !asking && view.s < 5 && (
+          <div className="tree-stops">
+            {stops.map((n) => {
+              const p = place(n)
+              const r = sizeOf(n).frame / view.s
+              return <i key={n.h} style={{ left: p.left - r, top: p.top - r, width: r * 2, height: r * 2 }} />
+            })}
+          </div>
+        )}
 
-        {hn && hd && hover && (
-          <div className="tree-tip" style={{ left: Math.min(hover.x + 18, size.w - 330), top: Math.min(hover.y + 18, size.h - 160) }}>
-            <div className={`tip-name k-${hn.kind}`}>{hd.name}</div>
-            {hd.stats.map((s, i) => (
-              <div key={i} className="tip-stat">{s}</div>
+        <div className="tree-attrs" title="What attribute passives on the way to your next passive grant" {...HOLD}>
+          <div className="ta-pick">
+            {BASIC.map((name) => (
+              <button key={name} className={travel === name ? 'on' : ''} title={`${name} on the way to other passives`} onClick={() => setTravel(name)}>
+                <img src={ATTR_ICON[name]} alt={name} />
+                <b>{attrCount(name)}</b>
+              </button>
             ))}
+          </div>
+          {unset.length > 0 ? (
+            <button className="ta-foot act" onClick={() => wait() || commit(new Map(alloc), ascId, withAttrs(unset, travel))}>
+              Set {unset.length} unchosen to {travel}
+            </button>
+          ) : (
+            <div className="ta-foot">Attributes on the way</div>
+          )}
+        </div>
+        <div className="tree-side" {...HOLD}>
+          <div className={`tree-panel ${hasThird || counts.s3 ? 'three' : ''}`}>
+            {CLASS_ICON[`../assets/game/tree/classicon/${className.toLowerCase()}.png`] && (
+              <img className="tp-class" src={CLASS_ICON[`../assets/game/tree/classicon/${className.toLowerCase()}.png`]} alt="" />
+            )}
+            <button className="tp-name" title="Zoom to the ascendancy in the centre" onClick={() => setView({ cx: 0, cy: 0, s: (ASC_RING * 2.3) / Math.min(size.w, size.h) })}>
+              {className || 'Passive Tree'}
+            </button>
+            {modes.map((m) => (
+              <button key={m} className={`tp-row r${m} ${mode === m ? 'on' : ''}`} title={m === 0 ? 'Spend passive points' : `Spend weapon set ${m} points`} onClick={() => setMode(m)}>
+                <span>{m === 0 ? 'Passive points' : `Weapon set ${m}`}</span>
+                <b>{[counts.main, counts.s1, counts.s2, counts.s3][m]}</b>
+              </button>
+            ))}
+            <div className="tp-row asc">
+              <GameSelect
+                value={ascId}
+                placeholder="Ascendancy…"
+                title="Choose the ascendancy"
+                groups={g.classNames.map((c) => ({ label: c, colors: CLASS_COLORS[c], options: layout.ascendancies.filter((a) => a.className === c).map((a) => ({ value: a.id, label: a.name })) }))}
+                onChange={(id) => id !== ascId && changeAscendancy(id)}
+              />
+              {asc && <b>{counts.asc}/8</b>}
+            </div>
+            <div className="tp-search">
+              <input
+                className="input tree-search"
+                placeholder="Search nodes…"
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value)
+                  matchIdx.current = 0
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && matches.length) centerOn(matches[matchIdx.current++ % matches.length])
+                }}
+              />
+            </div>
+            <div className="tp-found">{q.length >= 2 ? `${matches.length} found${matches.length ? ' · Enter shows the next' : ''}` : ''}</div>
+          </div>
+        </div>
+
+        {padSwap && (
+          <div className="tree-swap">
+            <PadHints items={[['ls', 'Swap to the overlay'], ['rs', 'Free cursor']]} />
+          </div>
+        )}
+
+        {(msg || dirty) && (
+          <div className="tree-note">
+            {msg && <span className={msg.kind === 'error' ? 'bad' : 'good'}>{msg.text}</span>}
+            {dirty && <span className="bad">Unsaved</span>}
+            {dirty && (
+              <button data-pad-action="revert" title="Drop the changes and read the build file again" onClick={loadBuild} {...HOLD}>
+                Revert
+              </button>
+            )}
+          </div>
+        )}
+
+        {an && (
+          <div className="tree-pick" data-pad-closable ref={pickRef} style={place(an)} {...HOLD}>
+            {choices(alloc).map((c, i, all) => {
+              const angle = ((i - (all.length - 1) / 2) * (all.length > 3 ? 42 : 52) * Math.PI) / 180
+              const far = Math.max(86, sizeOf(an).frame / view.s + 50) + (all.length > 3 ? 18 : 0)
+              return (
+                <button key={c.name} className={attrs.get(an.h) === c.name ? 'on' : ''} style={{ left: Math.sin(angle) * far, top: -Math.cos(angle) * far }} onClick={() => pickAttr(an.h, c.name)}>
+                  <img src={ATTR_ICON[c.name] ?? attrMore} alt="" />
+                  <span>
+                    {c.name}
+                    {c.stats.map((x) => (
+                      <em key={x}>{x}</em>
+                    ))}
+                  </span>
+                </button>
+              )
+            })}
+            {alloc.has(an.h) && (
+              <button className="refund" style={{ top: sizeOf(an).frame / view.s + 22 }} onClick={() => refund(an.h)}>
+                Refund
+              </button>
+            )}
+          </div>
+        )}
+
+        {jn && (
+          <div className="tree-jewels" data-pad-closable ref={pickRef} style={beside(jn)} {...HOLD}>
+            <div className="tj-title">{jn.granted ? 'Sinister Jewel Socket' : 'Jewel Socket'}</div>
+            <div className="tj-list">
+              {[...jewels].sort((a, b) => jewelNumber(a.slot) - jewelNumber(b.slot)).map((j) => {
+                const why = j.info ? blocked(jn, j.slot, j.info) : reading ? 'reading…' : 'Path of Building cannot read this jewel'
+                const head = itemHead(j.text)
+                const at = [...socks].find(([, s]) => s === j.slot)?.[0]
+                return (
+                  <button key={j.slot} className={at === jn.h ? 'on' : ''} disabled={Boolean(why)} onClick={() => pickJewel(jn.h, j.slot)}>
+                    <img src={jewelArt(head.name, head.base, j.text)} alt="" />
+                    <span>
+                      <b className={`rar-${head.rarity}`}>{head.name}</b>
+                      {j.info?.lines.slice(0, 6).map((l, i) => <em key={i}>{l}</em>)}
+                      {(why || (at && at !== jn.h)) && <i>{why ?? 'In another socket: this moves it here'}</i>}
+                    </span>
+                  </button>
+                )
+              })}
+              {!jewels.length && <div className="tj-none">No jewels yet. Make or paste them in this build's Gear section, under Jewels.</div>}
+            </div>
+            <div className="tj-foot">
+              {socks.has(jn.h) && <button onClick={() => pickJewel(jn.h, '')}>Empty the socket</button>}
+              {alloc.has(jn.h) && <button onClick={() => refund(jn.h)}>Refund</button>}
+              {!socks.has(jn.h) && !alloc.has(jn.h) && <button onClick={() => setAsking(0)}>Close</button>}
+            </div>
+          </div>
+        )}
+
+        {hn && hd && hover && !asking && (
+          <div className="tree-tip" style={{ left: Math.min(hover.x + 22, size.w - 400), top: Math.max(4, Math.min(hover.y + 22, size.h - 120 - hd.stats.reduce((k, s) => k + s.text.length, hj?.text.length ?? 0) * 0.6 - hd.stats.length * 12 - (hn.flavour ? 60 : 0))) }}>
+            <div className={`tip-name h-${hn.asc ? 'ascendancy' : HEAD[hn.kind]}`}>{hd.name}</div>
+            {hd.stats.map((s, i) => (
+              <div key={i} className={`tip-stat ${s.from ? 'jewel' : ''}`}>{s.text}</div>
+            ))}
+            {hc && <div className="tip-foot">{hc.unknown ? `Conquered by ${hc.by.join(', ')}. What it becomes depends on the jewel's number, which Path of Building can't read yet: shown as it was` : `Changed by ${hc.by.join(', ')}`}</div>}
+            {hj && (
+              <div className="tip-jewel">
+                <div className={`rar-${(hj.info?.rarity ?? 'rare').toLowerCase()}`}>{hj.info?.name ?? hj.slot}</div>
+                {hj.info && hj.info.name !== hj.info.base && <div className="muted">{hj.info.base}</div>}
+                {hj.info?.lines.map((l, i) => <div key={i} className="tip-stat">{l}</div>)}
+              </div>
+            )}
+            {hn.flavour && <div className="tip-flavour">{hn.flavour}</div>}
+            {hn.kind === 'attribute' && !attrs.has(hn.h) && alloc.has(hn.h) && <div className="tip-foot">No attribute chosen: it adds nothing in the simulator</div>}
+            {hn.kind === 'attribute' && (alloc.has(hn.h) || preview.length > 0) && <div className="tip-foot">1 Strength · 2 Dexterity · 3 Intelligence</div>}
             <div className="tip-foot">
               {hn.kind === 'classStart' || hn.kind === 'ascStart'
                 ? 'Starting point'
+                : isSocket(hn) && (alloc.has(hn.h) || opened.has(hn.h))
+                  ? `Click to ${hj ? 'change the' : 'choose a'} jewel${alloc.has(hn.h) ? ', right-click to refund' : ''}`
                 : alloc.has(hn.h)
-                  ? `Allocated${alloc.get(hn.h) ? ` with weapon set ${alloc.get(hn.h)} points` : ''} · click to refund`
+                  ? `Allocated${alloc.get(hn.h) ? ` with weapon set ${alloc.get(hn.h)} points` : ''} · ${hn.kind === 'attribute' ? 'click to change, right-click to refund' : 'click to refund'}`
                   : preview.length
-                    ? `Click to allocate: ${preview.length} point${preview.length === 1 ? '' : 's'}${mode && !hn.asc ? ` (weapon set ${mode})` : ''}`
+                    ? `Click to ${hn.kind === 'attribute' ? 'choose an attribute' : 'allocate'}: ${preview.length} point${preview.length === 1 ? '' : 's'}${mode && !hn.asc ? ` (weapon set ${mode})` : ''}`
                     : hn.asc && hn.asc !== ascId
                       ? 'Another ascendancy'
                       : 'Not reachable from your tree'}

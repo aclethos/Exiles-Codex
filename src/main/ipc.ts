@@ -56,7 +56,7 @@ export interface IpcOptions {
   hide: () => void
   show: (tab?: string, viaPad?: boolean) => void
   onSettings: () => void
-  openTree: (file: string) => void
+  openTree: (file: string, beside?: boolean) => void
   openFilter: (file: string, online: boolean) => void
 }
 
@@ -116,7 +116,11 @@ export function registerIpc(opts: IpcOptions): () => void {
   })
   // DPS simulator (Path of Building's engine)
   handle('sim:read', (f: string) => sim.readSim(f))
-  handle('sim:write', (f: string, d: SimFile) => sim.writeSim(f, d))
+  handle('sim:write', (f: string, d: SimFile) => {
+    const r = sim.writeSimEdits(f, d)
+    emit('sim:changed', { file: f }) // the tree window lists this build's jewels
+    return r
+  })
   handle('sim:run', (f: string, mainSkill?: number) => sim.simulate(f, typeof mainSkill === 'number' ? mainSkill : undefined))
   handle('sim:importPob', (f: string, text: string) => sim.importPob(f, text))
   handle('sim:uniques', (q: string) => sim.uniques(q))
@@ -179,10 +183,24 @@ export function registerIpc(opts: IpcOptions): () => void {
   )
 
   handle('tree:layout', () => treeLayout())
+  handle('tree:attributes', (file: string) => sim.readSim(file).attributes ?? {})
+  handle('tree:save', (file: string, build: Parameters<typeof builds.writeBuild>[1], attributes: Record<string, string>, sockets: Record<string, string>) => {
+    const r = builds.writeBuild(file, build)
+    sim.writeTreeChoices(file, attributes ?? {}, sockets ?? {})
+    sim.setDraft(file, null)
+    emit('tree:saved', { file })
+    return r
+  })
+  handle('tree:jewels', (file: string) => sim.buildJewels(file))
+  handle('tree:jewelInfo', (texts: string[]) => sim.jewelInfo(Array.isArray(texts) ? texts : []))
   handle('gems:data', () => gemData())
-  handle('tree:open', (file: string) => {
+  // The tree window's unsaved changes, for the simulator only: nothing is written.
+  handle('tree:draft', (file: string, draft: sim.TreeDraft | null) => {
+    if (sim.setDraft(file, draft)) emit('tree:draft', { file })
+  })
+  handle('tree:open', (file: string, beside?: boolean) => {
     builds.readBuild(file) // throws if the file is missing or unreadable
-    opts.openTree(file)
+    opts.openTree(file, beside === true)
   })
   handle('holdings:list', () => holdings.listHoldings())
   handle('holdings:remove', async (item: string, base?: string) => {
@@ -327,6 +345,7 @@ export function registerIpc(opts: IpcOptions): () => void {
     opts.show('Builds', isPadMode())
     hideQuick()
     if (r) emit('quick:done', r)
+    if (r?.kind === 'gear') emit('sim:changed', { file: r.file })
   })
   handle('quick:cancel', () => {
     cancelQuick()

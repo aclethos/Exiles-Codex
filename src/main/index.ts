@@ -13,7 +13,8 @@ import { closeFloating, initFloating, prepareFloating } from './floating'
 import { setPadMode, startGamepad, stopGamepad } from './gamepad'
 import { stopPob } from './pob/engine'
 import { releaseGameBar, syncGameBar } from './gameBar'
-import { giveBackFocus, startFocusWatch, stopFocusWatch, takeFocus, takingFocus } from './gameFocus'
+import { giveBackFocus, startFocusWatch, stopFocusWatch, takeFocus, takingFocus, weAreInFront } from './gameFocus'
+import { setDraft } from './services/dpsSim'
 import { APP_NAME } from '../shared/brand'
 
 const PANEL_WIDTH = 640
@@ -52,7 +53,7 @@ function createWindow(): void {
   win.setAlwaysOnTop(true, 'screen-saver')
 
   win.on('blur', () => {
-    if (getSettings().hideOnBlur && win && !takingFocus(win)) win.hide()
+    if (getSettings().hideOnBlur && win && !pair() && !takingFocus(win)) win.hide()
   })
 
   // POE_COMPANION_TAB opens a given tab (used by the screenshot self-test).
@@ -63,6 +64,8 @@ function createWindow(): void {
 function show(tab?: string, viaPad = false): void {
   if (!win) return
   setPadMode(viaPad)
+  panelClosed = false
+  if (pair()?.isMinimized() === false) pair()!.moveTop() // both come back in front of the game
   takeFocus(win)
   win.webContents.send('overlay:shown', tab ? { tab } : undefined)
 }
@@ -70,6 +73,7 @@ function show(tab?: string, viaPad = false): void {
 function hide(): void {
   // Closed with the button or hotkey: the game gets keyboard focus back, no click needed.
   giveBackFocus()
+  panelClosed = true
   win?.hide()
 }
 
@@ -81,9 +85,42 @@ function toggle(): void {
 // ---- Passive tree editor: its own resizable window, one per build file ----
 const treeWins = new Map<string, BrowserWindow>()
 
-function openTree(file: string): void {
+/** The tree window opened from the build editor's Passive Tree button: it sits beside the panel,
+ *  which stays open while either of the two (or any other window of ours) is in front. */
+let beside: BrowserWindow | null = null
+let panelClosed = false // the player closed the panel, so going back to the tree doesn't reopen it
+const pair = (): BrowserWindow | null => (beside && !beside.isDestroyed() ? beside : null)
+
+/** The other window of the pair, if both are showing. */
+function partner(w: BrowserWindow): BrowserWindow | null {
+  const tree = pair()
+  if (!win || !tree || !win.isVisible() || !tree.isVisible() || tree.isMinimized()) return null
+  return w === win ? tree : w === tree ? win : null
+}
+
+/** Focus left a window: if it went to another program (the game), the panel hides as it always does. */
+function onAnyBlur(): void {
+  setTimeout(() => {
+    const tree = pair()
+    if (!tree || !win?.isVisible() || !getSettings().hideOnBlur) return
+    if (!weAreInFront() && !takingFocus(win) && !takingFocus(tree)) win.hide()
+  }, 150)
+}
+
+/** Fill the screen left of the panel. */
+function putBeside(w: BrowserWindow): void {
+  const { workArea: a } = screen.getPrimaryDisplay()
+  beside = w
+  if (w.isMaximized()) w.unmaximize()
+  w.setMinimumSize(Math.min(900, Math.max(600, a.width - PANEL_WIDTH)), 600)
+  w.setBounds({ x: a.x, y: a.y, width: Math.max(600, a.width - PANEL_WIDTH), height: a.height })
+}
+
+function openTree(file: string, side = false): void {
   const open = treeWins.get(file)
   if (open && !open.isDestroyed()) {
+    if (side && pair() !== open) putBeside(open)
+    if (open.isMinimized()) open.restore()
     open.show()
     open.focus()
     return
@@ -101,7 +138,18 @@ function openTree(file: string): void {
     webPreferences: webPreferences()
   })
   treeWins.set(file, w)
-  w.on('closed', () => treeWins.delete(file))
+  w.on('focus', () => {
+    if (pair() === w && win && !win.isVisible() && !panelClosed) win.showInactive()
+  })
+  w.on('closed', () => {
+    treeWins.delete(file)
+    // its unsaved changes go with it: the simulator counts the saved tree again
+    if (setDraft(file, null)) win?.webContents.send('tree:draft', { file })
+    if (beside !== w) return
+    beside = null
+    if (win?.isVisible()) win.focus()
+  })
+  if (side) putBeside(w)
   loadView(w, { view: 'tree', file })
 }
 
@@ -224,6 +272,7 @@ if (importTest) {
   startCrashLog()
   app.on('second-instance', () => show())
 
+  app.on('browser-window-blur', onAnyBlur)
   app.whenReady().then(() => {
     initFloating({ webPreferences, loadView })
     startFocusWatch()
@@ -236,7 +285,7 @@ const devFilter = process.env['POE_COMPANION_FILTER']
 if (devFilter) openFilter(devFilter.replace(/^online:/, ''), devFilter.startsWith('online:'))
     applyHotkeys()
     // Guide opens the panel, or brings it forward if it's open behind something; closes it if in front.
-    startGamepad({ main: () => win, showMain: () => show(undefined, true), toggleMain: () => (win?.isVisible() && win.isFocused() ? hide() : show(undefined, true)), hideMain: hide, closeFloating })
+    startGamepad({ main: () => win, showMain: () => show(undefined, true), toggleMain: () => (win?.isVisible() && win.isFocused() ? hide() : show(undefined, true)), hideMain: hide, closeFloating, partner })
     createTray()
     if (!process.env['POE_COMPANION_SNAPSHOT']) prepareFloating()
     app.on('will-quit', () => {

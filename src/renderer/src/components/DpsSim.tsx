@@ -21,10 +21,12 @@ export function useSim(file: string, hasAscendancy: boolean, live: boolean) {
   const runId = useRef(0)
   const liveRef = useRef(live)
   liveRef.current = live
+  const ascRef = useRef(hasAscendancy)
+  ascRef.current = hasAscendancy
 
   async function run(s: SimFile | null = sim, mainSkill?: number) {
     if (!s || !liveRef.current) return
-    if (!s.pob?.use && !hasAscendancy && !s.className) return setRes(null)
+    if (!s.pob?.use && !ascRef.current && !s.className) return setRes(null)
     const id = ++runId.current
     setBusy(true)
     setErr(null)
@@ -40,11 +42,10 @@ export function useSim(file: string, hasAscendancy: boolean, live: boolean) {
 
   useEffect(() => {
     let live = true
+    setSim(null)
+    setRes(null)
     window.poe.sim.read(file).then((r) => {
-      if (!live) return
-      const s = unwrap(r)
-      setSim(s)
-      void run(s)
+      if (live) setSim(unwrap(r))
     }).catch((e) => setErr((e as Error).message))
     if (!hasAscendancy) window.poe.sim.classes().then((r) => live && r.ok && setClasses(r.data))
     return () => {
@@ -98,11 +99,12 @@ export function useSim(file: string, hasAscendancy: boolean, live: boolean) {
     }
   }
 
-  // opening the results section calculates
+  // Calculates once the results are showing and both the gear and the build are read, in whichever
+  // order they come; again when the section is reopened or the build's edits are saved.
   useEffect(() => {
-    if (live && sim && !res) void run(sim)
+    if (live && sim) void run(sim)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [live, sim === null])
+  }, [live, sim === null, hasAscendancy])
 
   return { file, hasAscendancy, sim, res, busy, err, setErr, classes, run, reload, save, setItem, pasteItem, importPob }
 }
@@ -132,7 +134,7 @@ export default function DpsSim({ api }: { api: SimApi }) {
     <div className="sim">
       {/* where the build comes from */}
       <div className="sim-source">
-        <button className={`btn small ${!usingPob ? 'primary' : ''}`} onClick={() => sim.pob && save({ ...sim, pob: { ...sim.pob, use: false }, mainSkill: undefined })}>
+        <button className={`btn small ${!usingPob ? 'primary' : ''}`} title="Work out the numbers now, from this build and its gear" onClick={() => (usingPob ? save({ ...sim, pob: { ...sim.pob!, use: false }, mainSkill: undefined }) : run(sim))}>
           This build and its gear
         </button>
         {sim.pob && (
@@ -268,9 +270,10 @@ export default function DpsSim({ api }: { api: SimApi }) {
               ['Mana', fmt(st.Mana)],
               ['Spirit', fmt(st.Spirit)],
               ['Armour', fmt(st.Armour)],
-              ['Evasion', fmt(st.Evasion)],
-              ['Effective hit pool', fmt(st.TotalEHP)]
-            ]} />
+              ['Evasion', fmt(st.Evasion)]
+            ]}>
+              <HitPoolRows st={st} />
+            </SimGroup>
             <SimGroup title="Resistances" rows={[
               [<span className="res-fire">Fire</span>, `${fmt(st.FireResist)}%`],
               [<span className="res-cold">Cold</span>, `${fmt(st.ColdResist)}%`],
@@ -287,7 +290,7 @@ export default function DpsSim({ api }: { api: SimApi }) {
             </ul>
           )}
           <div className="muted small sim-foot">
-            {res.className}{res.ascendancy ? ` · ${res.ascendancy}` : ''} · level {res.level} · worked out by Path of Building in {(res.ms / 1000).toFixed(1)} s
+            {res.className}{res.ascendancy ? ` · ${res.ascendancy}` : ''} · level {res.level} · worked out by Path of Building in {(res.ms / 1000).toFixed(1)} s{res.draft ? ' · counting your unsaved passive tree changes' : ''}
           </div>
         </div>
       )}
@@ -299,7 +302,6 @@ export default function DpsSim({ api }: { api: SimApi }) {
 
 /** Damage over time, with an arrow that opens what it's made of. */
 function DotRows({ st }: { st: Record<string, number | undefined> }) {
-  const [open, setOpen] = useState(true)
   // every stack together, as the total counts them
   const parts: [string, number][] = [
     ['Poison', st.TotalPoisonDPS ?? st.PoisonDPS ?? 0],
@@ -309,18 +311,33 @@ function DotRows({ st }: { st: Record<string, number | undefined> }) {
   // the skill's own damage over time, burning or caustic ground, decay…
   const other = (st.TotalDotDPS ?? 0) - parts.reduce((n, [, v]) => n + v, 0)
   if (other >= 0.5) parts.push(['Other', other])
+  return <DropRows label="Damage over time" value={fmt(st.TotalDotDPS)} what="poison, ignite and bleed" parts={parts.map(([k, v]) => [k, v ? fmt(v) : '–'])} />
+}
+
+/** Effective hit pool, with an arrow that opens it for hits of each damage type. */
+function HitPoolRows({ st }: { st: Record<string, number | undefined> }) {
+  const parts = ([['Physical', ''], ['Fire', 'res-fire'], ['Cold', 'res-cold'], ['Lightning', 'res-light'], ['Chaos', 'res-chaos']] as const)
+    .filter(([k]) => st[`${k}EHP`] !== undefined)
+    // the engine side sends 0 for no limit
+    .map(([k, cls]): [React.ReactNode, string] => [<span className={cls}>{k}</span>, st[`${k}EHP`] ? fmt(st[`${k}EHP`]) : 'Immune'])
+  return <DropRows label="Effective hit pool" value={fmt(st.TotalEHP)} what="it for each damage type" parts={parts} />
+}
+
+/** A row with an arrow that opens the indented rows under it. */
+function DropRows({ label, value, what, parts }: { label: string; value: string; what: string; parts: [React.ReactNode, string][] }) {
+  const [open, setOpen] = useState(true)
   return (
     <>
-      <button className={`stat-row sim-dot${open ? ' open' : ''}`} aria-expanded={open} title={open ? 'Hide poison, ignite and bleed' : 'Show poison, ignite and bleed'} onClick={() => setOpen(!open)}>
+      <button className={`stat-row sim-dot${open ? ' open' : ''}`} aria-expanded={open} title={`${open ? 'Hide' : 'Show'} ${what}`} onClick={() => setOpen(!open)}>
         <span className="caret" />
-        <span className="stat-label">Damage over time</span>
-        <span className="stat-value">{fmt(st.TotalDotDPS)}</span>
+        <span className="stat-label">{label}</span>
+        <span className="stat-value">{value}</span>
       </button>
       {open &&
-        parts.map(([k, v]) => (
-          <div key={k} className="stat-row sim-dot-part">
+        parts.map(([k, v], i) => (
+          <div key={i} className="stat-row sim-dot-part">
             <span className="stat-label">{k}</span>
-            <span className="stat-value">{v ? fmt(v) : '–'}</span>
+            <span className="stat-value">{v}</span>
           </div>
         ))}
     </>

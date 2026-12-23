@@ -73,7 +73,7 @@ Every overwrite or delete first copies the old file to `%APPDATA%\exiles-codex\b
 | Quick skills / Quick gear: copy your gems or gear in game, one after another (Ctrl+C, or the left stick), straight into a build. Skill gems must be in your inventory to copy their support gems | Working (tested with a controller in the real game, 2026-12-23) |
 | Build import: Maxroll planner and guide links (one .build per profile: Campaign, Maps, Endgame…), pasted JSON, direct `.build` URLs, dropped `.build` files, optional auto-import from Downloads | Working, tested on 3 live Maxroll guides |
 | Build import: Mobalytics links | Working: one .build per stage, from Mobalytics' public build API (the one its Download button uses; approach credited to PoB Redux) |
-| Passive tree editor | Working: Builds → open a build → **Passive tree**. Pan, zoom, search, click to allocate (shortest path) or refund, weapon set 1/2 points, ascendancy switcher, Save/Revert/Undo. Layout and stat text from Path of Building PoE2's tree data (MIT) |
+| Passive tree editor | Working: Builds → open a build → **Passive tree**. Drawn with the game's own art. Pan, zoom, search, click to allocate (shortest path) or refund, weapon set points, attribute choices, jewels in sockets, ascendancy switcher, Save/Revert/Undo. Layout and stat text from Path of Building PoE2's tree data (MIT) |
 | Filters: list, active filter, raw editor, block outline, save with backup | Working |
 | Filters: reload in game | **Stub**: the game reloads only when you re-select the filter. Next step is checking whether PoE2 accepts a reload chat command |
 | Filters: rule editor with loot preview, sound previews, folders, NeverSink download | Working |
@@ -111,7 +111,10 @@ Open a build in the Builds tab and press **Passive tree**. It opens in its own r
 
 - Drag to pan, scroll to zoom, type in Search and press Enter to jump between matches.
 - Click a node to allocate the shortest path to it from what the build has; click an allocated node to refund it and anything that loses its connection.
-- **Passive points / Weapon set 1 / Weapon set 2** picks which points new nodes use (written as `weapon_set` in the file).
+- **Passive points / Weapon set 1 / 2 / 3** picks which points new nodes use (written as `weapon_set` in the file).
+- Attribute passives: point at one and press 1 (Strength), 2 (Dexterity) or 3 (Intelligence). The .build format has no field for this choice, so it is kept beside the build in its `.sim.json`.
+- Jewels: make them in the build's Gear section, then click an allocated socket to put one in. Radius jewels change the passives in their circle, here and in the DPS simulator. Which jewel sits where is kept in the `.sim.json` too.
+- **Passive tree** inside an open build puts the tree beside the overlay, so the DPS numbers follow each change.
 - The ascendancy menu switches ascendancy; switching class clears the tree, since each class starts elsewhere.
 - Save keeps every untouched entry exactly as it was (notes, level ranges, order). Nodes the tree data doesn't know are kept too.
 - Tree data comes from Path of Building PoE2 (github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2, MIT), cached for a day in the app's data folder and used offline when GitHub can't be reached.
