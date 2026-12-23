@@ -21,7 +21,7 @@ Installed copies are offered the new release when they start, and can also find 
 
 ## License
 
-MIT, see [LICENSE](LICENSE). Path of Exile 2 art and sounds are © Grinding Gear Games; this is a fan-made tool, not affiliated with or endorsed by GGG. Path of Building (vendor/pob-poe2) is MIT-licensed by its authors.
+MIT, see [LICENSE](LICENSE). Path of Exile 2 art and sounds are © Grinding Gear Games; the Fontin fonts are © Jos Buivenga and Quikhand is © JoTaylor, and neither they nor the art are covered by the MIT license; this is a fan-made tool, not affiliated with or endorsed by GGG. Path of Building (vendor/pob-poe2) is MIT-licensed by its authors.
 
 
 ## Why an overlay and not an addon
@@ -76,7 +76,7 @@ Every overwrite or delete first copies the old file to `%APPDATA%\exiles-codex\b
 | Passive tree editor | Working: Builds → open a build → **Passive tree**. Drawn with the game's own art. Pan, zoom, search, click to allocate (shortest path) or refund, weapon set points, attribute choices, jewels in sockets, ascendancy switcher, Save/Revert/Undo. Layout and stat text from Path of Building PoE2's tree data (MIT) |
 | Filters: list, active filter, raw editor, block outline, save with backup | Working |
 | Filters: reload in game | **Stub**: the game reloads only when you re-select the filter. Next step is checking whether PoE2 accepts a reload chat command |
-| Filters: rule editor with loot preview, sound previews, folders, NeverSink download | Working |
+| Filters: rule editor laid out as the game's logbook, with drag-and-drop tiers, loot preview, sound previews, folders, NeverSink download | Working |
 | poe.ninja prices: 23 categories (exchange items plus uniques and tablets), league list, 7-day change, volume | Working, verified against live data |
 | Wealth: stacks recorded with Ctrl+C, valuation, history, per-hour rate | Working (tested with sample copied stacks, 2026-12-20) |
 | Play tab: character, level and zone from the game log (`logs/Client.txt`, found in Steam libraries or set by hand) | Working |
@@ -136,6 +136,6 @@ Open a build in the Builds tab and press **Passive tree**. It opens in its own r
 The overlay is dressed in Path of Exile 2's own menu art and fonts, taken from the game
 install for personal use: `src/renderer/src/assets/game` (header band, panel frame, tabs,
 title bars, buttons, item tooltip headers, scrollbar, checkboxes) and
-`src/renderer/src/assets/fonts` (Fontin SmallCaps, Fontin). They were read from the game's
+`src/renderer/src/assets/fonts` (Fontin SmallCaps, Fontin, Quikhand). They were read from the game's
 `Bundles2` files and decoded from the 4K textures, then halved to 1080p size. The extraction
 tools and working files are kept outside the project, in `F:\poe2-assets`.

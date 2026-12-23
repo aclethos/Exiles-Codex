@@ -5,7 +5,8 @@ import { join } from 'node:path'
 import { shell } from 'electron'
 import { getSettings } from '../settings'
 import { backup, safeName, watchDir } from './fsutil'
-import type { FilterBlock, FilterSummary, OnlineFilterSummary } from '../../shared/types'
+import { matchItem, parseFilter } from '../../shared/filterModel'
+import type { FilterBlock, FilterSample, FilterSummary, OnlineFilterSummary } from '../../shared/types'
 
 const EXT = '.filter'
 const CONFIG = 'poe2_production_Config.ini'
@@ -29,6 +30,33 @@ function isActive(active: string | null, file: string): boolean {
   return active === file || active === file.slice(0, -EXT.length)
 }
 
+// What the list shows of each file's contents, read again only when the file changes.
+interface Peek {
+  key: string
+  sample: FilterSample[]
+  neversink?: FilterSummary['neversink']
+}
+const peeks = new Map<string, Peek>()
+const ORBS = ['Divine Orb', 'Exalted Orb', 'Regal Orb']
+
+function peek(full: string, st: { mtimeMs: number; size: number }): Peek {
+  const key = `${st.mtimeMs} ${st.size}`
+  const old = peeks.get(full)
+  if (old?.key === key) return old
+  const p: Peek = { key, sample: [] }
+  try {
+    const text = readFileSync(full, 'utf8')
+    const head = (k: string): string => text.slice(0, 1500).match(new RegExp(`^#\\s*${k}:\\s*(\\S+)`, 'm'))?.[1] ?? ''
+    if (/^#\s*NeverSink/m.test(text.slice(0, 500)) && head('VERSION')) p.neversink = { level: head('TYPE'), style: head('STYLE'), version: head('VERSION') }
+    const doc = parseFilter(text)
+    p.sample = ORBS.map((base) => ({ text: base, style: matchItem(doc, { base, cls: 'Stackable Currency', rarity: 'Normal', ilvl: 75, w: 1, h: 1 }, 75).style }))
+  } catch {
+    // unreadable: the row just has no sample
+  }
+  peeks.set(full, p)
+  return p
+}
+
 export function listFilters(): FilterSummary[] {
   if (!existsSync(dir())) return []
   const active = activeFilterName()
@@ -36,7 +64,8 @@ export function listFilters(): FilterSummary[] {
     .filter((f) => f.toLowerCase().endsWith(EXT))
     .map((file) => {
       const st = statSync(join(dir(), file))
-      return { file, size: st.size, mtime: st.mtimeMs, active: isActive(active, file) }
+      const { sample, neversink } = peek(join(dir(), file), st)
+      return { file, sample, neversink, size: st.size, mtime: st.mtimeMs, active: isActive(active, file) }
     })
     .sort((a, b) => Number(b.active) - Number(a.active) || a.file.localeCompare(b.file))
 }
@@ -107,7 +136,7 @@ export function listOnline(): OnlineFilterSummary[] {
       const full = join(onlineDir(), id)
       const st = statSync(full)
       const h = onlineHeader(readFileSync(full, 'utf8').slice(0, 2000))
-      return { id, name: h['name'] || id, version: h['version'], updated: h['lastUpdate'], size: st.size, active: active === id }
+      return { id, sample: peek(full, st).sample, name: h['name'] || id, version: h['version'], updated: h['lastUpdate'], size: st.size, active: active === id }
     })
     .sort((a, b) => a.name.localeCompare(b.name))
 }

@@ -161,6 +161,7 @@ export function registerIpc(opts: IpcOptions): () => void {
   handle('filters:readOnline', (id: string) => filters.readOnline(id))
   handle('filters:ladder', () => filterLadder.ladder())
   handle('filters:getNeverSink', (level: string, style: NeverSinkStyle, overwrite: boolean) => filterLadder.getNeverSink(level, style, Boolean(overwrite)))
+  handle('filters:neverSinkVersion', (level: string) => filterLadder.neverSinkVersion(level))
   handle('filters:bases', () => itemBases())
   handle('filters:sounds', () => listSounds())
   handle('filters:folders', () => getFolders())

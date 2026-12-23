@@ -8,14 +8,14 @@ import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { backup } from './fsutil'
 import { filtersDir } from './filters'
-import type { LadderEntry, NeverSinkStyle } from '../../shared/types'
+import { NEVERSINK_LEVELS, type LadderEntry, type NeverSinkStyle } from '../../shared/types'
 import { USER_AGENT } from '../../shared/brand'
 
 const UA = USER_AGENT
 const SITE = 'https://www.pathofexile.com'
 const LADDER = `${SITE}/item-filter/ladder/follower/type/PoE2`
 const NS_RAW = 'https://raw.githubusercontent.com/NeverSinkDev/NeverSink-Filter-for-PoE2/main/'
-const NS_LEVELS = ['0-SOFT', '1-REGULAR', '2-SEMI-STRICT', '3-STRICT', '4-VERY-STRICT', '5-UBER-STRICT', '6-UBER-PLUS-STRICT']
+const NS_LEVELS: string[] = NEVERSINK_LEVELS.map(([key]) => key)
 const NS_SOUNDS = ['12leveling.mp3', '1maybevaluable.mp3', '2currency.mp3', '3uniques.mp3', '4maps.mp3', '5highmaps.mp3', '6veryvaluable.mp3', '7chancing.mp3', 'placeholder.mp3']
 
 let cache: { at: number; rows: LadderEntry[] } | null = null
@@ -64,6 +64,21 @@ async function get(path: string): Promise<Response> {
   const res = await fetch(url, { headers: { 'User-Agent': UA } })
   if (!res.ok) throw new Error(`GitHub answered HTTP ${res.status} for ${path}`)
   return res
+}
+
+const latest = new Map<string, { at: number; version: string }>()
+/** The version getNeverSink would download now (the website's list can lag behind it). */
+export async function neverSinkVersion(level: string): Promise<string> {
+  if (!NS_LEVELS.includes(level)) throw new Error(`Unknown strictness ${level}`)
+  const old = latest.get(level)
+  if (old && Date.now() - old.at < 10 * 60 * 1000) return old.version
+  const url = NS_RAW + encodeURIComponent(`NeverSink's filter 2 - ${level}.filter`)
+  const res = await fetch(url, { headers: { 'User-Agent': UA, Range: 'bytes=0-2000' } }) // just the header
+  if (!res.ok) throw new Error(`GitHub answered HTTP ${res.status}`)
+  const version = (await res.text()).match(/^#\s*VERSION:\s*(\S+)/m)?.[1]
+  if (!version) throw new Error("Couldn't read the newest version number")
+  latest.set(level, { at: Date.now(), version })
+  return version
 }
 
 /**

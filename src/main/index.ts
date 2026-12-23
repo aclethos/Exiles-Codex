@@ -172,13 +172,18 @@ function openFilter(file: string, online: boolean): void {
     minWidth: 1000,
     minHeight: 640,
     title: 'Filter Editor',
-    backgroundColor: '#0e0d0c',
-    frame: false, // the page draws the game's own title bar and buttons
+    transparent: true, // only the book shows, floating like the game's own
+    hasShadow: false,
+    frame: false,
     autoHideMenuBar: true,
     webPreferences: webPreferences()
   })
   filterWins.set(key, w)
-  w.on('closed', () => filterWins.delete(key))
+  w.on('closed', () => {
+    filterWins.delete(key)
+    // the overlay plays the closing sound: this window is gone before it could
+    if (win && !win.isDestroyed()) win.webContents.send('filters:closed')
+  })
   loadView(w, { view: 'filter', file, ...(online ? { online: '1' } : {}) })
 }
 

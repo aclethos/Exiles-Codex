@@ -1,5 +1,6 @@
 // Types shared by the main process, preload bridge and renderer.
 
+import type { LabelStyle } from './filterModel'
 import type { Keys, PadBinds } from './binds'
 export type Result<T> = { ok: true; data: T } | { ok: false; error: string }
 
@@ -288,8 +289,15 @@ export interface SimUnique {
 }
 
 // ---- Item filters ----
+/** How a filter shows three well-known orbs, for its row in the list. */
+export interface FilterSample {
+  text: string
+  style: LabelStyle
+}
 export interface FilterSummary {
   file: string
+  sample: FilterSample[]
+  neversink?: { level: string; style: string; version: string } // from the file's own header
   size: number
   mtime: number
   active: boolean
@@ -315,6 +323,7 @@ export interface FilterFolders {
 export interface OnlineFilterSummary {
   id: string
   name: string
+  sample: FilterSample[]
   version?: string
   updated?: string
   size: number
@@ -332,6 +341,17 @@ export interface LadderEntry {
   url: string
   neversink?: string // strictness key, e.g. "2-SEMI-STRICT", when it's one of NeverSink's
 }
+
+/** NeverSink's strictness levels, from showing the most to hiding the most. */
+export const NEVERSINK_LEVELS = [
+  ['0-SOFT', 'Soft'],
+  ['1-REGULAR', 'Regular'],
+  ['2-SEMI-STRICT', 'Semi-Strict'],
+  ['3-STRICT', 'Strict'],
+  ['4-VERY-STRICT', 'Very Strict'],
+  ['5-UBER-STRICT', 'Uber Strict'],
+  ['6-UBER-PLUS-STRICT', 'Uber Plus']
+] as const
 
 export const NEVERSINK_STYLES = ['Default', 'Aura', 'Cobalt', 'CustomSounds', 'DarkMode', 'Mythic', 'Nebula', 'SunPrism', 'Vaal', 'Zen'] as const
 export type NeverSinkStyle = (typeof NEVERSINK_STYLES)[number]
@@ -671,6 +691,7 @@ export type PoeEvent =
   | 'tree:draft'
   | 'sim:changed'
   | 'filters:changed'
+  | 'filters:closed' // an editor window closed
   | 'overlay:shown'
   | 'holdings:changed'
   | 'game:state'
@@ -767,6 +788,7 @@ export interface PoeApi {
     readOnline(id: string): Promise<Result<{ text: string; name: string }>>
     ladder(): Promise<Result<LadderEntry[]>>
     getNeverSink(strictness: string, style: NeverSinkStyle, overwrite: boolean): Promise<Result<{ file: string; version?: string } | { exists: string }>>
+    neverSinkVersion(strictness: string): Promise<Result<string>>
     open(file: string, online?: boolean): Promise<Result<void>>
     openFolder(): Promise<Result<void>>
     openUrl(url: string): Promise<Result<void>>
@@ -866,6 +888,8 @@ export interface PoeApi {
     release(): Promise<Result<void>>
     /** The editor windows' own title bar buttons. */
     window(action: 'minimize' | 'maximize' | 'close'): Promise<Result<void>>
+    /** Pressed on (true) or let go of (false) a header: the window follows the mouse in between. */
+    drag(on: boolean): Promise<Result<void>>
   }
   stash: {
     layout(): Promise<Result<StashLayout>>

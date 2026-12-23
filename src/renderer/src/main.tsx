@@ -1,9 +1,11 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './styles/poe.css'
+import './styles/book.css'
 import App from './App'
 import { useGameCursor } from './cursor'
 import { useUiSounds } from './uiSound'
+import { useWindowDrag } from './windowDrag'
 import { startPad } from './pad'
 import { startBinds } from './binds'
 import { APP_NAME } from '../../shared/brand'
@@ -16,11 +18,12 @@ window.addEventListener('unhandledrejection', (e) => report(e.reason))
 // Game look-and-feel extras; a failure here must never stop the window from rendering.
 try {
   useGameCursor()
+  useWindowDrag()
   startBinds()
   startPad()
   // Editor windows sound like a panel opening when they appear; the overlay does on overlay:shown.
   const view = new URLSearchParams(location.search).get('view')
-  useUiSounds({ openSound: view === 'tree' || view === 'filter' })
+  useUiSounds({ openSound: view === 'tree' || view === 'filter', book: view === 'filter' })
 } catch (e) {
   console.error(e)
 }

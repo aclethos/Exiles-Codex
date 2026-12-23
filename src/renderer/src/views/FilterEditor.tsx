@@ -1,19 +1,28 @@
-// Full filter editor (its own window): sections on the left, the section's rules in the middle,
-// and a loot preview on the right that shows how each sample item would look in game.
+// Full filter editor (its own window). The Everything tab is a pile of loot as the filter shows it:
+// click an item to change its look. The other tabs lay the filter's own sections out as tiers of
+// items, or as a list of rules where tiers don't fit (gear, levelling).
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { isKey, useKeys } from '../binds'
 import WinControls from '../components/WinControls'
 import EditorMenu from '../components/EditorMenu'
-import { matchItem, newBlock, parseFilter, parseItemText, serializeFilter, type FBlock, type FilterDoc, type LootItem } from '../../../shared/filterModel'
+import { blockLabel, blockStyle, makeLine, matchItem, newBlock, parseFilter, parseItemText, serializeFilter, type FBlock, type FilterDoc, type LootItem } from '../../../shared/filterModel'
 import type { ItemBase } from '../../../shared/types'
-import RuleCard, { problemsOf } from '../filter/RuleCard'
+import { TABS, addTier, isShared, moveToTier, partsOf, splitOff, type Part, type Tab, type Tier } from '../../../shared/filterTiers'
+import GameSelect from '../components/GameSelect'
+import NameInput, { NamesCtx } from '../filter/NameInput'
+import RuleRow, { problemsOf, type CardProps } from '../filter/RuleCard'
+import StylePanel, { lookOf, resetLook, usePalette, type Change } from '../filter/StylePanel'
+import TierBoard from '../filter/TierBoard'
 import { ItemLabel } from '../filter/Label'
-import { fromBase, labelText, randomLoot, showcase } from '../filter/loot'
-import { PlayButton, SoundsCtx } from '../filter/sound'
+import { dropOf, fromBase, labelText, randomLoot, showcase } from '../filter/loot'
+import { SoundsCtx } from '../filter/sound'
 
 const GROUNDS = ['Woods', 'Desert', 'Caves', 'Jungle'] as const
-type Sel = { section: string; sub?: string }
+const EVERYTHING = 'Everything'
+const TAB_NAMES: Partial<Record<Tab, string>> = { Gems: 'Gems & Runes', Other: 'Other rules' }
+/** What the category tabs have picked: a rule or tier, and one item in it. */
+type Sel = { id: number; base?: string }
 
 export default function FilterEditor() {
   const keys = useKeys()
@@ -28,7 +37,13 @@ export default function FilterEditor() {
   const [msg, setMsg] = useState<string | null>(null)
   const [sel, setSel] = useState<Sel | null>(null)
   const [search, setSearch] = useState('')
-  const [open, setOpen] = useState<Set<number>>(new Set())
+  const [conds, setConds] = useState(false) // the picked rule's conditions are showing
+  const [tab, setTab] = useState<Tab | typeof EVERYTHING>(EVERYTHING)
+  const [partOf, setPartOf] = useState<Partial<Record<Tab, string>>>({}) // the section open on each tab
+  const [find, setFind] = useState('')
+  const [only, setOnly] = useState(false) // change just the picked item, not everything its rule covers
+  const [asRead, setAsRead] = useState<Map<number, FBlock>>(new Map()) // rules as the file has them
+  const lastChange = useRef({ key: '', at: 0 })
   const [textMode, setTextMode] = useState<string | null>(null)
   const [saveAs, setSaveAs] = useState<string | null>(null)
   const [bases, setBases] = useState<ItemBase[]>([])
@@ -45,11 +60,12 @@ export default function FilterEditor() {
     if (!r.ok) return setErr(r.error)
     const d = parseFilter(r.data.text)
     setDoc(d)
+    setAsRead(new Map(d.blocks.map((b) => [b.id, b])))
     setHistory([])
     setChanges(0)
+    setSel(null)
     setName(isOnline && 'name' in r.data ? r.data.name : f)
     document.title = `Filter Editor — ${isOnline && 'name' in r.data ? r.data.name : f}`
-    setSel((s) => s ?? (d.blocks[0] ? { section: d.blocks[0].section } : null))
   }
 
   useEffect(() => {
@@ -65,14 +81,21 @@ export default function FilterEditor() {
   }, [bases])
   useEffect(() => localStorage.setItem('filter.area', String(area)), [area])
 
-  const update = (fn: (d: FilterDoc) => FilterDoc) => {
+  /** Changes with the same key in quick succession (a drag along a slider) undo together. */
+  const update = (fn: (d: FilterDoc) => FilterDoc, key = '') => {
     if (!doc || online) return
-    setHistory((h) => [...h.slice(-99), doc])
+    const now = Date.now()
+    const more = key !== '' && history.length > 0 && lastChange.current.key === key && now - lastChange.current.at < 800
+    lastChange.current = { key, at: now }
+    if (!more) {
+      setHistory((h) => [...h.slice(-99), doc])
+      setChanges((c) => c + 1)
+    }
     setDoc(fn(doc))
-    setChanges((c) => c + 1)
   }
   const undo = () => {
     if (!history.length) return
+    lastChange.current = { key: '', at: 0 }
     setDoc(history[history.length - 1])
     setHistory((h) => h.slice(0, -1))
     setChanges((c) => Math.max(0, c - 1))
@@ -108,68 +131,38 @@ export default function FilterEditor() {
     }
   })
 
-  // ---- sections
-  const sections = useMemo(() => {
-    const out: { section: string; subs: string[]; count: number; hidden: number }[] = []
-    for (const b of doc?.blocks ?? []) {
-      let s = out.find((x) => x.section === b.section)
-      if (!s) out.push((s = { section: b.section, subs: [], count: 0, hidden: 0 }))
-      s.count++
-      if (b.vis === 'Hide') s.hidden++
-      if (b.sub && !s.subs.includes(b.sub)) s.subs.push(b.sub)
-    }
-    return out
-  }, [doc])
-
-  // Sections sorted into a few collapsible groups (Currency, Endgame, Leveling…), in filter order.
-  const groups = useMemo(() => {
-    const out: { name: string; sections: typeof sections }[] = []
-    for (const s of sections) {
-      const name = groupOf(s.section)
-      let g = out.find((x) => x.name === name)
-      if (!g) out.push((g = { name, sections: [] }))
-      g.sections.push(s)
-    }
-    return out.sort((a, b) => GROUPS.indexOf(a.name) - GROUPS.indexOf(b.name))
-  }, [sections])
-  const [openGroups, setOpenGroupsRaw] = useState<Set<string>>(() => new Set(JSON.parse(localStorage.getItem('filter.openGroups') ?? '[]') as string[]))
-  const setOpenGroups = (s: Set<string>) => {
-    setOpenGroupsRaw(s)
-    localStorage.setItem('filter.openGroups', JSON.stringify([...s]))
-  }
-  const toggleGroup = (name: string) => {
-    const n = new Set(openGroups)
-    if (n.has(name)) n.delete(name)
-    else n.add(name)
-    setOpenGroups(n)
-  }
+  // ---- tabs: the filter's sections, as tiers or as rules
+  const parts = useMemo(() => (doc ? partsOf(doc) : []), [doc])
+  const tabs = TABS.filter((t) => parts.some((p) => p.tab === t))
+  const tabParts = parts.filter((p) => p.tab === tab)
+  // a tab opens on its first section with tiers, which is what most people come for
+  const part: Part | undefined = tabParts.find((p) => p.key === partOf[tab as Tab]) ?? tabParts.find((p) => p.rows.some((r) => r.tiers)) ?? tabParts[0]
+  const palette = usePalette(doc?.blocks ?? [])
 
   // ---- loot preview
   const results = useMemo(() => (doc ? loot.map((it) => matchItem(doc, it, area)) : []), [doc, loot, area])
   const pickedRes = picked != null ? results[picked] : undefined
-  const pickedIds = new Set(pickedRes?.blocks ?? [])
   const finalId = pickedRes?.blocks[pickedRes.blocks.length - 1]
 
-  const shown = useMemo(() => {
-    if (!doc) return []
+  const found = useMemo(() => {
     const s = search.trim().toLowerCase()
-    if (s)
-      return doc.blocks.filter(
-        (b) => b.comment.toLowerCase().includes(s) || b.section.toLowerCase().includes(s) || b.conds.some((c) => c.values.some((v) => v.toLowerCase().includes(s)))
-      )
-    if (!sel) return doc.blocks
-    return doc.blocks.filter((b) => b.section === sel.section && (!sel.sub || b.sub === sel.sub))
-  }, [doc, sel, search])
+    if (!doc || !s) return []
+    return doc.blocks.filter((b) => b.comment.toLowerCase().includes(s) || b.section.toLowerCase().includes(s) || b.conds.some((c) => c.values.some((v) => v.toLowerCase().includes(s))))
+  }, [doc, search])
 
   const problems = useMemo(() => (doc?.blocks ?? []).filter((b) => !b.disabled && problemsOf(b).length), [doc])
 
   function goTo(id: number) {
     const b = doc?.blocks.find((x) => x.id === id)
     if (!b) return
+    const p = parts.find((x) => x.rows.some((r) => (r.rule ? r.rule.id === id : r.tiers.some((t) => t.b.id === id))))
+    if (!p) return
     setSearch('')
-    setSel({ section: b.section, sub: b.sub })
-    setOpen((o) => new Set(o).add(id))
-    setTimeout(() => document.getElementById(`rule-${id}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 50)
+    setTab(p.tab)
+    setPartOf((o) => ({ ...o, [p.tab]: p.key }))
+    setSel({ id })
+    setConds(false)
+    setTimeout(() => document.getElementById(`rule-${id}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 80)
   }
 
   // ---- rule list operations
@@ -206,25 +199,25 @@ export default function FilterEditor() {
     })
   }
   function addRule() {
-    if (!sel || !doc) return
+    if (!part || !doc) return
     const d2 = { ...doc }
-    const nb = newBlock(d2, sel.section, sel.sub)
+    const nb = newBlock(d2, part.section, part.sub || undefined)
     update((d) => {
       let at = -1
-      d.blocks.forEach((b, i) => b.section === sel.section && (!sel.sub || b.sub === sel.sub) && (at = i))
+      d.blocks.forEach((b, i) => b.section === part.section && (part.sub == null || (b.sub ?? '') === part.sub) && (at = i))
       const blocks = [...d.blocks]
       blocks.splice(at + 1, 0, nb)
       return { ...d, blocks, nextId: d2.nextId }
     })
-    setOpen((o) => new Set(o).add(nb.id))
+    setSel({ id: nb.id })
+    setConds(true)
     setTimeout(() => document.getElementById(`rule-${nb.id}`)?.scrollIntoView({ block: 'center' }), 50)
   }
   function dropBase(toId: number, fromId: number, value: string) {
     update((d) => ({
       ...d,
       blocks: d.blocks.map((b) => {
-        if (b.id === fromId)
-          return { ...b, dirty: true, conds: b.conds.map((c) => (c.key === 'BaseType' ? { ...c, values: c.values.filter((v) => v !== value), raw: '' } : c)).map(fix) }
+        if (b.id === fromId) return without(b, value)
         if (b.id === toId) {
           const has = b.conds.some((c) => c.key === 'BaseType')
           const conds = has
@@ -238,6 +231,29 @@ export default function FilterEditor() {
     setMsg(`Moved "${value}"`)
   }
 
+  /** A rule of its own for an item nothing in the filter covers. */
+  function styleNew(name: string) {
+    if (!doc) return
+    const last = doc.blocks[doc.blocks.length - 1]
+    const d2 = { ...doc }
+    const nb = { ...newBlock(d2, last?.section ?? 'Rules', last?.sub), comment: name, conds: [makeLine('BaseType', '==', [name])] }
+    update((d) => ({ ...d, blocks: [...d.blocks, nb], nextId: d2.nextId }))
+  }
+
+  /** Drops an item (dragged, or typed in) on a tier. From another tier of the set it moves; else it's added. */
+  function toTier(set: Tier[], to: Tier, from: number, value: string) {
+    if (from === to.b.id) return
+    const base = bases.find((b) => b.name.toLowerCase() === value.toLowerCase())?.name ?? value
+    const ids = set.map((t) => t.b.id)
+    update((d) => {
+      const outside = from >= 0 && !ids.includes(from)
+      const d1 = outside ? { ...d, blocks: d.blocks.map((b) => (b.id === from ? without(b, value) : b)) } : d
+      return moveToTier(d1, ids, base, to.b.id)
+    })
+    setSel({ id: to.b.id, base })
+    setMsg(`${base}: now in ${to.name}`)
+  }
+
   // ---- saving
   async function save() {
     if (!doc || online) return
@@ -245,7 +261,12 @@ export default function FilterEditor() {
     const text = serializeFilter(doc)
     const r = await window.poe.filters.write(file, text)
     if (!r.ok) return setErr(r.error)
-    setDoc(parseFilter(text))
+    const saved = parseFilter(text)
+    // rules are numbered afresh, in the same order: keep the same one picked
+    const at = doc.blocks.findIndex((b) => b.id === sel?.id)
+    setSel(sel && saved.blocks[at] ? { ...sel, id: saved.blocks[at].id } : null)
+    setDoc(saved)
+    setAsRead(new Map(saved.blocks.map((b) => [b.id, b])))
     setHistory([])
     setChanges(0)
     setErr(null)
@@ -263,274 +284,328 @@ export default function FilterEditor() {
     setMsg(`Saved as ${fname}. You can edit this copy freely.`)
   }
 
+  const names = useMemo(() => ({ bases: bases.map((b) => b.name), classes: [...new Set(bases.map((b) => b.cls))].sort() }), [bases])
   const bare = (body: ReactNode) => (
-    <div className="fe-app win">
-      <header className="fe-bar">
-        <span className="fe-title">Filter Editor</span>
-        <span className="grow" />
-        <WinControls />
-      </header>
-      {body}
+    <div className="fx book">
+      <div className="fx-cover" />
+      <nav className="fx-tabs" />
+      <main className="fx-main">{body}</main>
+      <aside className="fx-side" />
+      <WinControls />
     </div>
   )
   if (err && !doc) return bare(<div className="notice notice-error">{err}</div>)
   if (!doc) return bare(<div className="empty">Loading filter…</div>)
 
+  // ---- what the side panel is about
+  const scene = tab === EVERYTHING
+  const item = scene && picked != null ? loot[picked] : undefined
+  const id = scene ? finalId : sel?.id
+  const block = id != null ? doc.blocks.find((b) => b.id === id) : undefined
+  const base = scene ? item?.base : sel?.base
+  const shared = Boolean(block && base && isShared(block, base))
+  const change: Change = (fn, key) => {
+    if (!block) return
+    if (shared && only && base) {
+      const nid = doc.nextId // the id its own rule gets
+      if (!scene) setSel({ id: nid, base })
+      update((d) => {
+        const s = splitOff(d, block.id, base)
+        return { ...s.doc, blocks: s.doc.blocks.map((b) => (b.id === nid ? fn(b) : b)) }
+      }, `${nid} ${key}`)
+    } else update((d) => ({ ...d, blocks: d.blocks.map((b) => (b.id === block.id ? fn(b) : b)) }), `${block.id} ${key}`)
+  }
+  const was = block && asRead.get(block.id)
+  const set = part && !scene ? part.rows.find((x) => x.tiers?.some((t) => t.b.id === block?.id))?.tiers : undefined
+  const tier = set?.find((t) => t.b.id === block?.id)
+  const others = block ? block.conds.filter((c) => c.key === 'BaseType' && c.op === '==').flatMap((c) => c.values).filter((v) => v !== base) : []
+
+  const card = (b: FBlock): CardProps => {
+    const i = doc.blocks.indexOf(b)
+    const near = (j: number) => Boolean(doc.blocks[j] && doc.blocks[j].section === b.section && doc.blocks[j].sub === b.sub)
+    return {
+      b,
+      open: conds && sel?.id === b.id,
+      readOnly: online,
+      canUp: near(i - 1),
+      canDown: near(i + 1),
+      onToggle: () => {
+        setSel(sel?.id === b.id ? null : { id: b.id })
+        setConds(false)
+      },
+      onConditions: () => setConds((c) => !c),
+      onChange: setBlock,
+      onMove: (d) => move(b.id, d),
+      onDuplicate: () => duplicate(b.id),
+      onDelete: () => remove(b.id),
+      onDropBase: (from, v) => dropBase(b.id, from, v)
+    }
+  }
+  const row = (b: FBlock, n: number) => <RuleRow key={b.id} {...card(b)} n={n} selected={sel?.id === b.id} />
+
+  /** Puts an item in the loot scene (or picks it, if it lies there already). */
+  function showItem(text: string) {
+    const b = bases.find((x) => x.name.toLowerCase() === text.trim().toLowerCase())
+    if (!b) return false
+    const at = loot.findIndex((l) => l.base === b.name)
+    if (at < 0) setLoot((l) => [dropOf(b, area), ...l])
+    setPicked(at < 0 ? 0 : at)
+    setFind('')
+    return true
+  }
+
   return (
     <SoundsCtx.Provider value={sounds}>
-    <div className="fe-app win">
-      <datalist id="fb-bases">{bases.map((b) => <option key={b.name} value={b.name} />)}</datalist>
-      <datalist id="fb-classes">{[...new Set(bases.map((b) => b.cls))].sort().map((c) => <option key={c} value={c} />)}</datalist>
+    <NamesCtx.Provider value={names}>
+    <div className="fx book">
+      <div className="fx-cover" />
+          <nav className="fx-tabs" data-pad-tabs=".fx-tab">
+              {textMode == null && [EVERYTHING, ...tabs].map((t) => (
+                <button key={t} title={TAB_NAMES[t as Tab] ?? t} aria-label={TAB_NAMES[t as Tab] ?? t} className={`fx-tab t-${t}${tab === t ? ' active' : ''}`} onClick={() => (setTab(t as Tab), setSel(null), setSearch(''))}>
+                  <i />
+                </button>
+              ))}
+          </nav>
 
-      <header className="fe-bar">
-        <span className="fe-title">{name}</span>
-        {online && <span className="rule-tag">followed online: read-only</span>}
-        <span className="muted small">{doc.blocks.length} rules</span>
-        {changes > 0 && <span className="gold small">{changes} unsaved change{changes > 1 ? 's' : ''}</span>}
-        <span className="grow" />
-        {msg && <span className="fe-msg good small" onClick={() => setMsg(null)}>{msg}</span>}
-        {err && <span className="fe-msg bad small" onClick={() => setErr(null)}>{err}</span>}
-        <button className="btn small" data-pad-action="undo" disabled={!history.length} onClick={undo} title={keys.undo}>Undo</button>
-        <button className="btn small" data-pad-action="revert" disabled={!changes} onClick={() => load(file, online)}>Revert</button>
-        <button className="btn small" onClick={() => setTextMode(textMode == null ? serializeFilter(doc) : null)}>{textMode == null ? 'Text view' : 'Rule view'}</button>
-        {saveAs == null ? (
-          <button className="btn small" onClick={() => setSaveAs((online ? name : file.replace(/\.filter$/i, '')) + ' (custom)')}>Save as copy…</button>
-        ) : (
-          <form className="row" onSubmit={(e) => (e.preventDefault(), saveCopy(saveAs))}>
-            <input className="input" autoFocus value={saveAs} onChange={(e) => setSaveAs(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setSaveAs(null)} />
-            <button className="btn small primary" disabled={!saveAs.trim()}>Save copy</button>
-            <button type="button" className="btn small" onClick={() => setSaveAs(null)}>Cancel</button>
-          </form>
-        )}
-        {!online && <button className="btn small primary" data-pad-action="save" disabled={!changes} onClick={save}>Save</button>}
-        <WinControls />
-        <EditorMenu title="Filter Editor" />
-      </header>
-
-      {textMode != null ? (
-        <div className="fe-text">
-          <textarea className="input mono code" value={textMode} readOnly={online} spellCheck={false} onChange={(e) => setTextMode(e.target.value)} />
-          {!online && (
-            <div className="row">
-              <button
-                className="btn small primary"
-                onClick={() => {
-                  update(() => parseFilter(textMode))
-                  setTextMode(null)
-                  setMsg('Text applied; press Save to write it')
-                }}
-              >
-                Apply text
-              </button>
-              <span className="muted small">Edits the whole file directly. Apply, then Save.</span>
-            </div>
-          )}
-        </div>
-      ) : (
-        <div className="fe-cols">
-          <aside className="fe-sections" data-pad-tabs=".sec">
-            <input className="input" placeholder="Search rules, e.g. Divine Orb" value={search} onChange={(e) => setSearch(e.target.value)} />
-            {groups.length > 1 && (
-              <div className="sec-tools">
-                <button className="link-btn" onClick={() => setOpenGroups(new Set(groups.map((g) => g.name)))}>Open all</button>
-                <button className="link-btn" onClick={() => setOpenGroups(new Set())}>Close all</button>
-              </div>
-            )}
-            {groups.map((g) => {
-              // The group holding the selected section always stays open.
-              const isOpen = groups.length === 1 || openGroups.has(g.name) || g.sections.some((s) => s.section === sel?.section)
-              const ghit = pickedRes && g.sections.some((s) => doc.blocks.some((b) => b.section === s.section && pickedIds.has(b.id)))
-              return (
-                <div key={g.name} className="sec-group">
-                  {groups.length > 1 && (
-                    <button className={`sec-head ${isOpen ? 'open' : ''} ${ghit ? 'hit' : ''}`} onClick={() => toggleGroup(g.name)}>
-                      <span className="caret">{isOpen ? '▾' : '▸'}</span>
-                      <span className="grow">{g.name}</span>
-                      <span className="muted small">{g.sections.reduce((n, s) => n + s.count, 0)}</span>
-                    </button>
-                  )}
-                  {isOpen && (
-                    <ul>
-                      {g.sections.map((s) => {
-                        const hit = pickedRes && doc.blocks.some((b) => b.section === s.section && pickedIds.has(b.id))
-                        return (
-                          <li key={s.section}>
-                            <button
-                              className={`sec ${sel?.section === s.section && !sel.sub && !search ? 'on' : ''} ${hit ? 'hit' : ''}`}
-                              title={s.section}
-                              onClick={() => (setSearch(''), setSel({ section: s.section }))}
-                            >
-                              <span className="sec-name">{shortName(s.section, g.name)}</span>
-                              <span className="muted small">{s.count}</span>
-                            </button>
-                            {sel?.section === s.section &&
-                              s.subs.map((sub) => (
-                                <button key={sub} className={`sec sub ${sel.sub === sub ? 'on' : ''}`} title={sub} onClick={() => setSel({ section: s.section, sub })}>
-                                  <span className="sec-name">{sub}</span>
-                                </button>
-                              ))}
-                          </li>
-                        )
-                      })}
-                    </ul>
-                  )}
-                </div>
-              )
-            })}
-          </aside>
-
-          <main className="fe-rules" ref={middle}>
-            <div className="fe-rules-head">
-              <h3>{search ? `Rules matching "${search}"` : sel?.sub ?? sel?.section ?? 'All rules'}</h3>
-              <span className="muted small">
-                {shown.length} rule{shown.length === 1 ? '' : 's'} · rules are checked top to bottom; the first match decides
-              </span>
-              <span className="grow" />
-              {!online && !search && sel && <button className="btn small" onClick={addRule}>+ Add rule</button>}
-            </div>
+          <main className="fx-main" ref={middle}>
+            <header className="fx-head">
+              <h1 className="bk-title" title={name}>{name.replace(/\.filter$/i, '')}</h1>
+              <small>
+                {online ? 'followed online, read-only' : `${doc.blocks.length} rules`}
+                {changes > 0 && <b> · {changes} unsaved change{changes > 1 ? 's' : ''}</b>}
+              </small>
+              <h2 className="bk-title fx-where">{textMode != null ? 'Text view' : scene ? 'What drops' : (TAB_NAMES[tab as Tab] ?? tab)}</h2>
+            </header>
+            {err && <div className="notice notice-error fx-msg" title="Click to hide" onClick={() => setErr(null)}>{err}</div>}
+            {msg && <div className="notice fx-msg" title="Click to hide" onClick={() => setMsg(null)}>{msg}</div>}
             {problems.length > 0 && (
               <div className="notice notice-error">
                 {problems.length} rule{problems.length > 1 ? 's need' : ' needs'} fixing before saving:{' '}
                 {problems.slice(0, 5).map((b) => (
-                  <button key={b.id} className="link-btn" onClick={() => goTo(b.id)}>
-                    {b.section} ({problemsOf(b)[0]})
+                  <button key={b.id} className="btn tiny" onClick={() => (goTo(b.id), setConds(true))}>
+                    {blockLabel(b)}: {problemsOf(b)[0]}
                   </button>
                 ))}
               </div>
             )}
-            {shown.map((b) => {
-              const i = doc.blocks.indexOf(b)
-              const same = (j: number) => doc.blocks[j] && doc.blocks[j].section === b.section && doc.blocks[j].sub === b.sub
-              return (
-                <RuleCard
-                  key={b.id}
-                  b={b}
-                  open={open.has(b.id)}
-                  readOnly={online}
-                  matched={b.id === finalId ? 'final' : pickedIds.has(b.id) ? 'continue' : undefined}
-                  canUp={same(i - 1)}
-                  canDown={same(i + 1)}
-                  onToggle={() => setOpen((o) => { const n = new Set(o); if (n.has(b.id)) n.delete(b.id); else n.add(b.id); return n })}
-                  onChange={setBlock}
-                  onMove={(d) => move(b.id, d)}
-                  onDuplicate={() => duplicate(b.id)}
-                  onDelete={() => remove(b.id)}
-                  onDropBase={(from, v) => dropBase(b.id, from, v)}
-                />
-              )
-            })}
+            {textMode != null ? (
+              <textarea className="input mono code fx-text" value={textMode} readOnly={online} spellCheck={false} onChange={(e) => setTextMode(e.target.value)} />
+            ) : scene ? (
+              <>
+                <div className="fx-bar">
+                  <NameInput
+                    className="input fx-find"
+                    from="bases"
+                    placeholder="Find an item, e.g. Divine Orb"
+                    value={find}
+                    onChange={setFind}
+                    onPick={showItem}
+                    onKeyDown={(e) => e.key === 'Enter' && !showItem(find) && setErr(`No item called "${find}"`)}
+                  />
+                  <span className="grow" />
+                  <label className="small">
+                    Area level{' '}
+                    <input className="input num" type="number" min={1} max={100} value={area} onChange={(e) => setArea(Math.max(1, Math.min(100, Number(e.target.value) || 1)))} />
+                  </label>
+                  <button className="btn small" title="The same set of typical drops every time" onClick={() => (setLoot(showcase(bases, area)), setPicked(null))}>Typical loot</button>
+                  <button className="btn small" title="A random pile, as an area of this level drops it" onClick={() => (setLoot(randomLoot(bases, area)), setPicked(null))}>Random loot</button>
+                  <button className="btn small" onClick={() => setShowHidden(!showHidden)}>Hidden items: {showHidden ? 'shown' : 'off'}</button>
+                  <button className="btn small" title="The ground the loot lies on" onClick={() => setGround(GROUNDS[(GROUNDS.indexOf(ground) + 1) % GROUNDS.length])}>{ground}</button>
+                </div>
+                <div className={`ground fx-ground g-${ground}`} onClick={(e) => e.target === e.currentTarget && setPicked(null)}>
+                  {loot.map((it, i) => {
+                    const res = results[i]
+                    if (!res) return null
+                    const hidden = res.style.vis === 'Hide'
+                    if (hidden && !showHidden && picked !== i) return null
+                    return (
+                      <ItemLabel key={i} style={res.style} text={labelText(it)} hidden={hidden} selected={picked === i} onClick={() => setPicked(picked === i ? null : i)} title={`${it.rarity} ${it.cls} · item level ${it.ilvl}${res.style.sound ? ' · ' + res.style.sound : ''}`} />
+                    )
+                  })}
+                </div>
+                <div className="muted small fx-note">
+                  {results.filter((r) => r.style.vis === 'Hide').length} of {loot.length} items hidden. To test one of yours, copy it in game (Ctrl+C) and press Ctrl+V here.
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="fx-bar">
+                  <input className="input fx-find" placeholder="Search every rule, e.g. Divine Orb" value={search} onChange={(e) => setSearch(e.target.value)} />
+                  <span className="muted small">
+                    {search ? `${found.length} rule${found.length === 1 ? '' : 's'}` : !online && part?.rows.some((r) => r.tiers) ? 'Drag an item to another tier to change how it drops' : 'The first rule that fits an item decides how it looks'}
+                  </span>
+                  <span className="grow" />
+                  {!online && !search && part && <button className="btn small" onClick={addRule}>Add rule</button>}
+                </div>
+                {!search && tabParts.length > 1 && (
+                  <div className="fx-parts" data-pad-tabs=".fx-part">
+                    {tabParts.map((p) => (
+                      <button key={p.key} className={`fx-part${p === part ? ' active' : ''}`} title={p.section} onClick={() => (setPartOf((o) => ({ ...o, [p.tab]: p.key })), setSel(null))}>
+                        {p.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <div className="fx-list">
+                  {search
+                    ? found.slice(0, 120).map((b, i) => row(b, i + 1))
+                    : part?.rows.map((r, i) =>
+                        r.rule ? (
+                          row(r.rule, i + 1)
+                        ) : (
+                          <TierBoard
+                            key={'t' + r.tiers[0].b.id}
+                            tiers={r.tiers}
+                            readOnly={online}
+                            sel={sel}
+                            find=""
+                            onSelect={(tid, v) => {
+                              setSel(sel?.id === tid && sel.base === v ? null : { id: tid, base: v })
+                              setConds(false)
+                            }}
+                            onDrop={(to, from, v) => toTier(r.tiers, to, from, v)}
+                            onAddTier={() => {
+                              const n = addTier(doc, r.tiers.map((t) => t.b.id))
+                              update(() => n.doc)
+                              setSel({ id: n.id })
+                            }}
+                            tools={card}
+                          />
+                        )
+                      )}
+                  {search && found.length > 120 && <div className="muted small">Showing the first 120. Type more to narrow it down.</div>}
+                </div>
+              </>
+            )}
           </main>
 
-          <aside className="fe-preview">
-            <div className="row wrap">
-              <label className="small">
-                Area level{' '}
-                <input className="input num" type="number" min={1} max={100} value={area} onChange={(e) => setArea(Math.max(1, Math.min(100, Number(e.target.value) || 1)))} />
-              </label>
-              <button className="btn tiny" onClick={() => (setLoot(showcase(bases, area)), setPicked(null))}>Showcase</button>
-              <button className="btn tiny" onClick={() => (setLoot(randomLoot(bases, area)), setPicked(null))}>Random loot</button>
-              <button className="btn tiny" onClick={() => (setLoot([]), setPicked(null))}>Clear</button>
-            </div>
-            <div className="row wrap">
-              <label className="check small">
-                <input type="checkbox" checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} /> Show hidden items (faded)
-              </label>
-              <select className="input small" value={ground} onChange={(e) => setGround(e.target.value as typeof ground)}>
-                {GROUNDS.map((g) => <option key={g}>{g}</option>)}
-              </select>
-            </div>
-            <div className={`ground g-${ground}`}>
-              {loot.map((it, i) => {
-                const r = results[i]
-                if (!r) return null
-                const hidden = r.style.vis === 'Hide'
-                if (hidden && !showHidden) return null
-                return (
-                  <ItemLabel
-                    key={i}
-                    style={r.style}
-                    text={labelText(it)}
-                    hidden={hidden}
-                    selected={picked === i}
-                    onClick={() => setPicked(picked === i ? null : i)}
-                    title={`${it.rarity} ${it.cls} · item level ${it.ilvl}${r.style.sound ? ' · ' + r.style.sound : ''} — click for details`}
-                  />
-                )
-              })}
-              {!loot.length && <div className="muted small">No loot. Press Showcase or Random loot, or copy an item in game (Ctrl+C) and press Ctrl+V here.</div>}
-            </div>
-            <div className="muted small">
-              {results.filter((r) => r.style.vis === 'Hide').length} of {loot.length} items hidden · copy an item in game (Ctrl+C) and press Ctrl+V here to test it
-            </div>
-
-            {picked != null && loot[picked] && pickedRes && (
-              <div className="item-detail">
-                <div className="item-name">{loot[picked].name ?? loot[picked].base}</div>
-                <div className="muted small">
-                  {loot[picked].rarity} · {loot[picked].cls} · item level {loot[picked].ilvl}
-                  {loot[picked].stack ? ` · stack ${loot[picked].stack}` : ''}
-                  {loot[picked].waystoneTier ? ` · tier ${loot[picked].waystoneTier}` : ''}
-                  {loot[picked].quality ? ` · quality ${loot[picked].quality}` : ''}
-                  {loot[picked].identified === false ? ' · unidentified' : ''}
-                </div>
-                {pickedRes.blocks.length ? (
-                  <>
-                    <div className="small">
-                      {pickedRes.style.vis === 'Hide' ? 'Hidden' : pickedRes.style.vis === 'Minimal' ? 'Shown small' : 'Shown'} by:
-                    </div>
-                    {pickedRes.blocks.map((id) => {
-                      const b = doc.blocks.find((x) => x.id === id)!
-                      return (
-                        <button key={id} className="link-btn block" onClick={() => goTo(id)}>
-                          {id === finalId ? '→' : '+'} {b.section}
-                          {b.sub ? ` › ${b.sub}` : ''} {b.tier ? `(${b.tier})` : ''}
-                        </button>
-                      )
-                    })}
-                  </>
-                ) : (
-                  <div className="small">No rule matches: the game shows it with its default label.</div>
+          <aside className="fx-side">
+            <div className="fx-page">
+            {textMode != null && (
+              <div className="fx-none">
+                <h3>The whole file</h3>
+                <p className="muted">{online ? "This filter is followed online, so its text can't be changed." : 'Edit any line directly. Apply puts it in the book, then press Save to write the file.'}</p>
+                {!online && (
+                  <button
+                    className="btn primary"
+                    onClick={() => {
+                      update(() => parseFilter(textMode))
+                      setTextMode(null)
+                      setMsg('Text applied; press Save to write it')
+                    }}
+                  >
+                    Apply text
+                  </button>
                 )}
-                {pickedRes.style.sound && (
-                  <div className="row small">
-                    Sound: {pickedRes.style.sound}
-                    <PlayButton
-                      vol={pickedRes.style.soundVol ?? 200}
-                      file={/^Sound \d+$/.test(pickedRes.style.sound) ? undefined : pickedRes.style.sound}
-                      builtIn={Number(pickedRes.style.sound.match(/^Sound (\d+)$/)?.[1] ?? 0) || undefined}
+              </div>
+            )}
+            {textMode == null && !block && !item && (
+              <div className="fx-none">
+                <h3>{scene ? 'Pick an item' : 'Pick a tier or rule'}</h3>
+                <p className="muted">{scene ? 'Click any item on the ground to change how it looks, or to hide it.' : 'Click a tier, a rule or a single item to change how it looks.'}</p>
+              </div>
+            )}
+            {textMode == null && (block || item) && (
+              <>
+                <div className={`ground g-${ground} fx-demo`}>
+                  <ItemLabel style={scene && pickedRes ? pickedRes.style : blockStyle(block!)} text={item ? labelText(item) : (base ?? (tier ? (tier.items[0] ?? tier.name) : blockLabel(block!)))} hidden={(scene ? pickedRes?.style.vis : block?.vis) === 'Hide'} />
+                </div>
+                <h3>{item ? (item.name ?? item.base) : (base ?? tier?.name ?? blockLabel(block!))}</h3>
+                {item && (
+                  <div className="muted small">
+                    {[item.rarity, item.cls, `item level ${item.ilvl}`, item.stack && `stack of ${item.stack}`, item.waystoneTier && `tier ${item.waystoneTier}`, item.quality && `quality ${item.quality}`, item.identified === false && 'unidentified'].filter(Boolean).join(' · ')}
+                  </div>
+                )}
+                {!item && base && others.length > 0 && (
+                  <div className="muted small">
+                    In {tier?.name ?? 'a rule'} with {others.slice(0, 2).join(', ')}
+                    {others.length > 2 && ` and ${others.length - 2} more`}
+                  </div>
+                )}
+                {!item && !base && tier && <div className="muted small">Everything in this tier drops like this</div>}
+                {online && <div className="muted small">This filter is followed online, so it can't be changed. Press Save as copy to edit your own.</div>}
+
+                {block && base && shared && !online && (
+                  <div className="fx-scope">
+                    <span>Change this for</span>
+                    <span className="fx-switch two">
+                      <button className={only ? 'on' : ''} title={base} onClick={() => setOnly(true)}>Only {base}</button>
+                      <button className={only ? '' : 'on'} onClick={() => setOnly(false)}>{others.length ? `All ${others.length + 1} items` : 'The whole rule'}</button>
+                    </span>
+                  </div>
+                )}
+                {base && set && tier && !online && (
+                  <div className="sp-row">
+                    <span>Tier</span>
+                    <GameSelect
+                      value={String(tier.b.id)}
+                      placeholder="Tier"
+                      groups={[{ label: '', options: set.filter((t) => t === tier || t.empty || !t.b.disabled).map((t) => ({ value: String(t.b.id), label: t.name, note: t.b.vis === 'Hide' ? 'hidden' : undefined })) }]}
+                      onChange={(v) => toTier(set, set.find((t) => String(t.b.id) === v)!, tier.b.id, base)}
                     />
                   </div>
                 )}
-                {pickedRes.unknown.length > 0 && <div className="muted small">Not checked in the preview: {pickedRes.unknown.join(', ')}</div>}
-                <button className="btn tiny" onClick={() => (setLoot((l) => l.filter((_, j) => j !== picked)), setPicked(null))}>Remove from preview</button>
-              </div>
+
+                {block ? (
+                  <>
+                    <StylePanel b={block} readOnly={online} palette={palette} onChange={change} />
+                    <div className="fx-foot">
+                      {!online && was && lookOf(was) !== lookOf(block) && <button className="btn small" title="Back to how the file has it" onClick={() => update((d) => ({ ...d, blocks: d.blocks.map((b) => (b.id === block.id ? resetLook(b, was) : b)) }))}>Reset look</button>}
+                      <span className="grow" />
+                      {scene && <button className="btn small" onClick={() => goTo(block.id)}>Show the rule</button>}
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <p className="small">No rule matches this item, so the game shows it with its own label.</p>
+                    {!online && <button className="btn small" onClick={() => styleNew(item!.base)}>Give it a rule</button>}
+                  </>
+                )}
+
+                {scene && pickedRes && pickedRes.blocks.length > 1 && (
+                  <div className="fx-also">
+                    <span className="muted small">Also styled by, earlier in the filter:</span>
+                    {pickedRes.blocks.slice(0, -1).map((x) => {
+                      const b = doc.blocks.find((y) => y.id === x)!
+                      return <button key={x} className="btn tiny" onClick={() => goTo(x)}>{b.sub ?? b.section}</button>
+                    })}
+                  </div>
+                )}
+                {scene && pickedRes && pickedRes.unknown.length > 0 && <div className="muted small">Not checked here: {pickedRes.unknown.join(', ')}</div>}
+              </>
             )}
+            </div>
           </aside>
-        </div>
-      )}
+
+          <footer className="fx-plaque">
+            {saveAs == null ? (
+              <>
+                <button className="btn" data-pad-action="undo" disabled={!history.length} onClick={undo} title={keys.undo}>Undo</button>
+                <button className="btn" data-pad-action="revert" disabled={!changes} onClick={() => load(file, online)}>Revert</button>
+                <button className="btn" onClick={() => setTextMode(textMode == null ? serializeFilter(doc) : null)}>{textMode == null ? 'Text view' : 'Back to the editor'}</button>
+                <button className="btn" onClick={() => setSaveAs((online ? name : file.replace(/\.filter$/i, '')) + ' (custom)')}>Save as copy…</button>
+                {!online && <button className="btn primary" data-pad-action="save" disabled={!changes} onClick={save}>Save</button>}
+              </>
+            ) : (
+              <form onSubmit={(e) => (e.preventDefault(), saveCopy(saveAs))}>
+                <input className="input" autoFocus value={saveAs} onChange={(e) => setSaveAs(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setSaveAs(null)} />
+                <button className="btn primary" disabled={!saveAs.trim()}>Save copy</button>
+                <button type="button" className="btn" onClick={() => setSaveAs(null)}>Cancel</button>
+              </form>
+            )}
+          </footer>
+          <WinControls />
+          <EditorMenu title="Filter Editor" />
     </div>
+    </NamesCtx.Provider>
     </SoundsCtx.Provider>
   )
 }
 
-// Section groups, checked in order: the first that fits a section's title wins.
-const GROUPS = ['Currency', 'Uniques', 'Gear & Crafting', 'Gems & Socketables', 'Endgame', 'Leveling', 'Other']
-const GROUP_RULES: [string, RegExp][] = [
-  ['Leveling', /level(l)?ing|campaign|\bact\s?\d/i],
-  ['Uniques', /unique/i],
-  ['Endgame', /endgame|waystone|map|tablet|fragment|relic|logbook|expedition|breach|ritual|delirium|pinnacle|\bkeys?\b|trial|sekhema/i],
-  ['Currency', /currenc|gold|essence|omen|catalyst|shard|stack/i],
-  ['Gems & Socketables', /\bgems?\b|socketable|rune|soul core|uncut/i],
-  ['Gear & Crafting', /gear|rare|magic|normal|craft|bases?\b|exotic|exceptional|flask|charm|jewel|identified|\bmods?\b|decorator|hide layer|untiered|salvag|armou?r|weapon|item/i]
-]
-function groupOf(section: string): string {
-  return GROUP_RULES.find(([, re]) => re.test(section))?.[0] ?? 'Other'
-}
-/** "Leveling - Life Mana Flasks" shown inside the Leveling group reads as "Life Mana Flasks". */
-function shortName(section: string, group: string): string {
-  const word = group.split(/[\s&]/)[0]
-  const m = section.match(new RegExp(`^${word}\\w*\\s*[-:–]\\s*(.+)$`, 'i'))
-  return m ? m[1] : section
+/** A rule without one of its items; commented out if that was the last, as an empty list isn't valid. */
+function without(b: FBlock, value: string): FBlock {
+  const conds = b.conds.map((c) => (c.key === 'BaseType' && c.values.includes(value) ? makeLine(c.key, c.op, c.values.filter((v) => v !== value), c.count) : c))
+  return { ...b, dirty: true, conds, disabled: b.disabled || conds.some((c) => c.key === 'BaseType' && !c.values.length) || undefined }
 }
 
 /** Rebuild a condition's line text after its values changed. */

@@ -185,6 +185,14 @@ export function randomLoot(bases: ItemBase[], area: number, count = 36): LootIte
   return out
 }
 
+/** One drop of a base, as it would most likely fall in an area of this level. */
+export function dropOf(b: ItemBase, area: number): LootItem {
+  const tier = Number(b.name.match(/^Waystone \(Tier (\d+)\)/)?.[1] ?? 0)
+  if (GEAR.has(b.cls)) return fromBase(b, { ilvl: area, rarity: 'Rare', identified: false, unidTier: 1 })
+  if (/^Uncut .* Gem/.test(b.name)) return fromBase(b, { ilvl: Math.min(20, Math.max(1, Math.round(area / 4))), gemLevel: Math.min(20, Math.max(1, Math.round(area / 4))) })
+  return fromBase(b, { ilvl: area, ...(tier ? { waystoneTier: tier } : {}), ...(b.name === 'Gold' ? { stack: area * 25 } : {}) })
+}
+
 /** What the label says: stack size for currency, the base otherwise (names are hidden until identified). */
 export function labelText(it: LootItem): string {
   if (it.base === 'Gold') return `${it.stack ?? 1} Gold`

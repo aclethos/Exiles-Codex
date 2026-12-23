@@ -133,7 +133,7 @@ function TabRail({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
       {show && <button className="tab-caret left" disabled={!can.left} title="Scroll tabs left" onClick={() => pan(-1)} />}
       <div className="tab-strip" ref={strip} onScroll={measure} data-pad-tabs=".tab">
         {(Object.keys(TABS) as Tab[]).map((t) => (
-          <button key={t} className={`tab ${t === tab ? 'active' : ''}`} onClick={() => setTab(t)}>
+          <button key={t} data-tab={t} className={`tab ${t === tab ? 'active' : ''}`} onClick={() => setTab(t)}>
             {t}
           </button>
         ))}

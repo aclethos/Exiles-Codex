@@ -39,6 +39,38 @@ const alive = (name: string) => {
   return w && !w.isDestroyed() ? w : null
 }
 
+/** A window being dragged by its header follows the mouse until the button is let go. */
+let dragging: { timer: NodeJS.Timeout; end: () => void } | null = null
+function dragWindow(w: BrowserWindow | null, on: boolean): void {
+  if (dragging) {
+    clearInterval(dragging.timer)
+    dragging.end()
+    dragging = null
+  }
+  if (!on || !w || !w.isMovable()) return
+  let at = screen.getCursorScreenPoint()
+  let b = w.getBounds()
+  let moved = false
+  const step = () => {
+    if (w.isDestroyed() || !w.isVisible()) return dragWindow(null, false)
+    const p = screen.getCursorScreenPoint()
+    if (!moved && Math.hypot(p.x - at.x, p.y - at.y) < 4) return // a click, or the start of a double one
+    if (!moved && w.isMaximized()) {
+      // pulled off the top of the screen: its old size, under the mouse
+      const full = b
+      w.unmaximize()
+      const n = w.getNormalBounds()
+      b = { ...n, x: Math.round(p.x - ((p.x - full.x) / full.width) * n.width), y: full.y }
+      at = { x: p.x, y: at.y }
+    }
+    moved = true
+    // the size goes along: moving alone makes a see-through window grow on scaled screens
+    w.setBounds({ x: b.x + p.x - at.x, y: b.y + p.y - at.y, width: b.width, height: b.height })
+  }
+  // 'moved' tells the rest of the app, as when Windows does the dragging
+  dragging = { timer: setInterval(step, 8), end: () => moved && !w.isDestroyed() && w.emit('moved') }
+}
+
 /** Windows the player moves and sizes keep their place between runs. */
 function remember(name: string, w: BrowserWindow): void {
   const save = () => {
@@ -271,6 +303,7 @@ export function initFloating(k: Kit): void {
       else if (action === 'close') w.close()
     })
   )
+  ipcMain.handle('ui:drag', wrap((e, on: boolean) => dragWindow(from(e), Boolean(on))))
   // The mouse left a pinned window (guide, stash prices) after using it: the game gets the keys again.
   ipcMain.handle('ui:release', wrap(() => giveBackFocus()))
   ipcMain.handle('ui:clickThrough', wrap((e, on: boolean) => from(e)?.setIgnoreMouseEvents(Boolean(on), { forward: true })))

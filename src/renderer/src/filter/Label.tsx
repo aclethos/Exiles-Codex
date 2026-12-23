@@ -46,6 +46,24 @@ export function MinimapIcon({ colour, shape, size = 0 }: { colour: string; shape
   )
 }
 
+/** What a rule does besides the label, as the logbook's three squares: sound, beam and map icon. */
+export function EffectSquares({ style }: { style: LabelStyle }) {
+  const s = style.vis === 'Hide' ? { ...style, sound: undefined, beam: undefined, icon: undefined } : style
+  const has = [s.sound && 'a sound', s.beam && `a ${s.beam.colour.toLowerCase()} beam`, s.icon && 'a map icon'].filter(Boolean)
+  return (
+    <span className="bk-squares" title={has.length ? `Has ${has.join(', ')}` : 'No sound, beam or map icon'}>
+      <i className={s.sound ? '' : 'no'}>{s.sound && <NoteIcon />}</i>
+      <i className={s.beam ? '' : 'no'}>{s.beam && <span className="bk-beam" style={{ ['--beam' as string]: NAMED[s.beam.colour] ?? '#fff' }} />}</i>
+      <i className={s.icon ? '' : 'no'}>{s.icon && <MinimapIcon {...s.icon} size={0} />}</i>
+    </span>
+  )
+}
+const NoteIcon = () => (
+  <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden>
+    <path d="M6.4 2.2v8.1a2.4 1.9 0 1 0 1.2 1.6V5.4l4.6-1.1v4.5a2.4 1.9 0 1 0 1.2 1.6V1z" fill="currentColor" />
+  </svg>
+)
+
 export function ItemLabel({
   style,
   text,
@@ -66,7 +84,8 @@ export function ItemLabel({
   const minimal = style.vis === 'Minimal'
   const css: CSSProperties = {
     color: rgbaCss(style.text),
-    background: rgbaCss(style.bg),
+    // --under: what a see-through label lies on, where that isn't the dark ground (the book's pages)
+    background: `linear-gradient(${rgbaCss(style.bg)}, ${rgbaCss(style.bg)}), var(--under, transparent)`,
     borderColor: style.border ? rgbaCss(style.border) : 'transparent',
     fontSize: fontPx(minimal ? Math.min(style.size, 24) : style.size)
   }

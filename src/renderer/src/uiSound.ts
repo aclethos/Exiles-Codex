@@ -44,6 +44,26 @@ export function play(slot: Slot): void {
   if (settings?.uiSounds) void playSound(settings[slot], settings.soundLevels?.[slot] ?? 100)
 }
 
+// The logbook screens (filters) use the sounds the game gives its own logbook (ExpeditionBook* in its
+// SoundEffects table). Presses and releases sound apart, as in game. Each follows the volume of the
+// sound in Settings it stands in for, and stays quiet when that one is off.
+const BOOK: Record<string, [Slot, string]> = {
+  open: ['soundOpen', 'book-open'],
+  close: ['soundClose', 'book-close'],
+  tabDown: ['soundTab', 'book-tab-down'],
+  tabUp: ['soundTab', 'book-tab-up'],
+  partDown: ['soundTab', 'book-filter-down'], // releasing one is silent in game too
+  clickDown: ['soundClick', 'book-click-down'],
+  clickUp: ['soundClick', 'book-click-up']
+}
+function playBook(kind: keyof typeof BOOK): void {
+  const [slot, id] = BOOK[kind]
+  if (settings?.uiSounds && settings[slot]) void playSound(id, settings.soundLevels?.[slot] ?? 100)
+}
+/** Which of the book's sounds a control makes, or null outside a book. */
+const bookKind = (el: Element): 'tab' | 'part' | 'click' | null =>
+  el.classList.contains('win-close') || !el.closest('.book') ? null : el.classList.contains('fx-tab') ? 'tab' : el.classList.contains('fx-part') ? 'part' : 'click'
+
 async function refresh(): Promise<void> {
   const [s, v] = await Promise.all([window.poe.settings.get(), window.poe.ui.soundVolume()])
   if (s.ok) settings = s.data
@@ -55,23 +75,50 @@ async function refresh(): Promise<void> {
 const CLICKABLE = "button, select, summary, a[href], [role='button'], input[type='checkbox'], input[type='radio']"
 
 /** Clicks anywhere play the click sound (tabs their own); the window's open sound plays once at start. */
-export function useUiSounds(opts: { openSound: boolean }): void {
+export function useUiSounds(opts: { openSound: boolean; book?: boolean }): void {
   void refresh().then(() => {
-    if (opts.openSound) play('soundOpen')
+    if (settings?.uiSounds) for (const [, id] of Object.values(BOOK)) void buffer(id)
+    if (opts.openSound) opts.book ? playBook('open') : play('soundOpen')
   })
   window.poe.on('settings:changed', () => void refresh())
   window.poe.on('filters:changed', () => void refresh()) // the game rewrote its config (volume)
+  if (!opts.openSound) window.poe.on('filters:closed', () => playBook('close'))
   window.poe.on('overlay:shown', () => {
     void refresh()
     play('soundOpen')
   })
+  const target = (e: Event) => {
+    const el = (e.target as Element | null)?.closest?.(CLICKABLE) as HTMLButtonElement | null
+    return el && !el.disabled && !el.closest('[data-silent]') ? el : null
+  }
+  let pressed: Element | null = null
+  document.addEventListener(
+    'pointerdown',
+    (e) => {
+      const el = e.button === 0 ? target(e) : null
+      const kind = el && bookKind(el)
+      pressed = kind ? el : null
+      if (kind) playBook(`${kind}Down`)
+    },
+    true
+  )
   document.addEventListener(
     'click',
     (e) => {
-      const el = (e.target as Element | null)?.closest?.(CLICKABLE) as HTMLButtonElement | null
-      if (!el || el.disabled || el.closest('[data-silent]')) return
-      if (el.classList.contains('close-x') || el.classList.contains('win-close')) play('soundClose')
+      const el = target(e)
+      if (!el) return
+      const kind = bookKind(el)
+      if (kind) {
+        if (pressed !== el) playBook(`${kind}Down`) // a controller or the keyboard: no press before the click
+        pressed = null
+        if (kind !== 'part') playBook(`${kind}Up`)
+      } else if (el.classList.contains('close-x') || el.classList.contains('win-close')) {
+        if (!opts.book) play('soundClose') // the book's comes as it closes (filters:closed)
+      }
       else if (el.classList.contains('gear-btn')) play('soundSettings')
+      // the overlay's Filters tab is the book: it opens on the way in and closes on the way out
+      else if (el.classList.contains('tab') && !el.classList.contains('active') && el.dataset.tab === 'Filters') playBook('open')
+      else if (el.classList.contains('tab') && el.dataset.tab && el.dataset.tab !== 'Filters' && document.querySelector('.bk')) playBook('close')
       else if (el.classList.contains('tab') || el.classList.contains('tab-caret')) play('soundTab')
       else play('soundClick')
     },
