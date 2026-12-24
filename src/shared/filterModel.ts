@@ -570,6 +570,23 @@ export function blockLabel(b: FBlock): string {
 
 // ---------------------------------------------------------------- pasted items (Ctrl+C in game)
 
+const ITEM_STATE = /^(Corrupted|Unidentified|Mirrored|Fractured Item|Synthesised Item|Split|Unmodifiable|Sanctified)$/
+/** The game's own notes on how to use an item. */
+export const USAGE_NOTE = /^(Can be used|Used automatically|Right[ -]click|Place into|Travel to|Shift[ -]click)/i
+
+/**
+ * A unique's flavour text is the last block of the copied text, before "Corrupted" and usage notes. It's
+ * left out, unless it looks like mods: numbers in it, and not a quote ("Prototype #8 makes it ...").
+ */
+function withoutFlavour(blocks: string[][]): string[][] {
+  let i = blocks.length - 1
+  while (i > 0 && (blocks[i].every((l) => ITEM_STATE.test(l) || /^Note:/.test(l)) || USAGE_NOTE.test(blocks[i][0]))) i--
+  const last = blocks[i]
+  if (i < 1 || last.some((l) => /^\{.*\}$|\(\w+\)$/.test(l))) return blocks
+  if (!modLines(blocks.slice(0, i).flat()).length) return blocks // the only text there is: its mods
+  return /^["\u201c]/.test(last[0]) || !last.some((l) => /\d/.test(l)) ? blocks.filter((_, n) => n !== i) : blocks
+}
+
 /** Read the text the game copies when you hover an item and press Ctrl+C. */
 /**
  * Mod lines from a copied item. Ctrl+Alt+C (the game's advanced copy) adds a "{ Prefix Modifier … }"
@@ -586,7 +603,7 @@ function modLines(lines: string[]): string[] {
       implicit = /implicit/i.test(l)
       continue
     }
-    if (/:/.test(l) || /^(Corrupted|Unidentified|Mirrored|Fractured Item|Synthesised Item|Split|Unmodifiable|Sanctified)$/.test(l)) continue
+    if (/:/.test(l) || ITEM_STATE.test(l)) continue
     let m = l.replace(/(\d)\((-?\d+(?:\.\d+)?)-(-?\d+(?:\.\d+)?)\)/g, '$1')
     if (implicit && !/\((\w+)\)$/.test(m)) m += ' (implicit)'
     out.push(m)
@@ -617,7 +634,8 @@ export function parseItemText(text: string, knownBases: string[]): LootItem | nu
   }
   const socketLine = all.match(/^Sockets:\s*(.+)$/m)?.[1] ?? ''
   const stack = all.match(/^Stack Size:\s*([\d,.]+)/m)?.[1]
-  const mods = modLines(parts.slice(1).flatMap((p) => p.split('\n')))
+  const blocks = parts.slice(1).map((p) => p.split('\n').map((l) => l.trim()).filter(Boolean)).filter((b) => b.length)
+  const mods = modLines((rarity === 'Unique' ? withoutFlavour(blocks) : blocks).flat())
   return {
     base,
     cls,

@@ -9,7 +9,7 @@ import { itemBases } from './itemBases'
 import { activeFilterName, filtersDir, writeFilter } from './filters'
 import { matchStat, ready as statsReady } from './tradeStats'
 import { dangerMatches } from '../../shared/waystoneMods'
-import { blockLabel, matchItem, parseFilter, parseItemText, type FBlock, type FilterDoc, type LootItem } from '../../shared/filterModel'
+import { blockLabel, matchItem, parseFilter, parseItemText, USAGE_NOTE, type FBlock, type FilterDoc, type LootItem } from '../../shared/filterModel'
 import { quickSearch } from './tradeQuick'
 import type { FilterMatchInfo, FilterQuickAction, ItemPrice, PriceCheckItem, QuickResult } from '../../shared/types'
 import { APP_NAME } from '../../shared/brand'
@@ -114,7 +114,7 @@ export async function check(text: string): Promise<PriceCheckItem | null> {
     waystoneTier: loot.waystoneTier,
     corrupted: Boolean(loot.corrupted),
     // Usage help lines aren't mods.
-    mods: (loot.mods ?? []).filter((m) => !/^(Can be used|Right click|Place into|Travel to|Shift click)/i.test(m)),
+    mods: (loot.mods ?? []).filter((m) => !USAGE_NOTE.test(m)),
     props,
     stats,
     danger,
