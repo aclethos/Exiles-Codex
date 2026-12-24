@@ -6,11 +6,11 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import { dataPath, writeJson } from '../store'
 import { getJson } from './gems'
 import media from '../../shared/skillMedia.json'
-import type { BookSkill, SkillBook, SkillPart } from '../../shared/types'
+import { SKILL_QUALITY, type BookSkill, type SkillBook, type SkillPart } from '../../shared/types'
 
 const FILE = 'gamedata-skillbook.json'
 const MAX_AGE = 24 * 3600 * 1000
-const FORMAT = 4
+const FORMAT = 7
 const LEVELS = 20
 
 interface RawGem {
@@ -35,18 +35,53 @@ interface RawText {
   damage_multiplier?: number
   crit_chance?: number
 }
+interface RawQuality {
+  stat: string // text with {stat/unit} in it
+  stats: Record<string, number> // thousandths per 1% quality
+}
 interface RawSkill {
   is_support?: boolean
   cast_time?: number
   active_skill?: { description?: string; display_name?: string; types?: string[] }
   per_level?: Record<string, RawLevel>
   static?: RawLevel
-  stat_sets?: { label?: unknown[]; per_level?: Record<string, RawText>; static?: RawText & { tooltip_order?: string[]; quality_stats?: { stat: string; stats: Record<string, number> }[] } }[]
+  stat_sets?: { label?: unknown[]; per_level?: Record<string, RawText>; static?: RawText & { tooltip_order?: string[]; stats?: { id: string; value?: number }[]; quality_stats?: RawQuality[] } }[]
 }
 
 const num = (n: number): string => String(Math.round(n * 100) / 100)
 const title = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, ' ')
 const UNUSED = /\bDNT\b|UNUSED|^Coming Soon$/
+
+const UNITS: Record<string, (v: number) => number> = {
+  milliseconds_to_seconds: (v) => v / 1000,
+  per_minute_to_per_second: (v) => v / 60,
+  divide_by_ten: (v) => v / 10,
+  divide_by_one_hundred: (v) => v / 100,
+  negate: (v) => -v
+}
+/** A quality bonus at `q`%. The game rounds the stat itself down first, then turns it into seconds, metres… */
+function bonus(b: RawQuality, q: number, fixed: { id: string; value?: number }[]): string[] {
+  const add = (id: string): number => Math.trunc((b.stats[id] * q) / 1000)
+  if (!Object.keys(b.stats).some(add)) return [] // too little quality for a whole one (+1 chain, +1 limit…)
+  return b.stat.split('\n').flatMap((line) => {
+    let known = true
+    const given: number[] = []
+    const text = line
+      // figures set by the gem's level, which the lines above already list
+      .replace(/,? up to \{plague_bearer_maximum[^}]*\}/, '')
+      .replace(/^Gains a Stage every .* maximum of (\{[^}]+\}) Stages$/, '+$1 to maximum Stages')
+      .replace(/\{([^}]+)\}/g, (_, token: string) => {
+        const cut = token.lastIndexOf('/')
+        const id = cut < 0 ? token : token.slice(0, cut)
+        const unit = cut < 0 ? undefined : UNITS[token.slice(cut + 1).replace(/_\ddp.*$/, '')]
+        if (id in b.stats) given.push(add(id))
+        const v = id in b.stats ? add(id) : fixed.find((s) => s.id === id)?.value
+        if (v === undefined || (cut >= 0 && !unit)) known = false
+        return num((unit ? unit(v ?? 0) : (v ?? 0)) || 0)
+      })
+    return text && known && (!given.length || given.some(Boolean)) && !UNUSED.test(text) ? [text] : []
+  })
+}
 
 /** The figures above a skill's text at one level: what it costs, how fast it is, how hard it hits. */
 function facts(s: RawSkill, l: number): [string, string][] {
@@ -84,16 +119,12 @@ function parts(gem: string, granted: RawSkill[]): SkillPart[] {
         const lines = Object.entries(text).sort(([a], [b]) => rank(a) - rank(b)).flatMap(([, t]) => t.split('\n')).filter((t) => t && !UNUSED.test(t))
         return { facts: f, lines }
       })
-      const quality = (set.static?.quality_stats ?? []).flatMap((q) =>
-        q.stat
-          .replace(/\{([^}]+)\}/g, (_, k: string) => `(0–${num(((q.stats[k] ?? 0) / 1000) * 20)})`)
-          .replace(/,? up to \(0–0\)/g, '') // a figure of that line which quality leaves alone
-          .split('\n')
-          .filter((t) => t.includes('(0–') && !UNUSED.test(t))
-      )
+      const steps = SKILL_QUALITY.map((q) => (set.static?.quality_stats ?? []).flatMap((b) => bonus(b, q, set.static?.stats ?? [])))
+      const quality = steps.at(-1)!.length ? steps : []
       const desc = j ? '' : (s.active_skill?.description ?? '')
       // a second skill or a second part of one gets its own heading; empty ones say nothing
-      const head = [i && !j && name !== gem ? name : '', label].filter(Boolean).join(': ')
+      const own = name.replace(/:?\s*\{0\}\s*/, '') // "Command: {0}": the game fills in the minion's skill
+      const head = [i && !j && name !== gem ? own : '', label].filter((t, n, all) => t && all.indexOf(t) === n).join(': ')
       if (!desc && !quality.length && levels.every((l) => !l.lines.length && !l.facts.length)) return
       out.push({ head, desc: UNUSED.test(desc) ? '' : desc, levels, quality })
     })

@@ -3,6 +3,7 @@
 import { BrowserWindow, MessageChannelMain, screen, utilityProcess, type UtilityProcess } from 'electron'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { keepOverGame, overGameOptions } from '../overGame'
 import { findGame } from '../services/gameLog'
 
 /** The window's art is drawn at this shape (see SkillBrowser.tsx) and scaled to fit. */
@@ -34,7 +35,7 @@ export function connectVideo(w: BrowserWindow | null): void {
   })
 }
 
-export function openSkills(webPreferences: Electron.WebPreferences, load: (w: BrowserWindow, q: Record<string, string>) => void): void {
+export function openSkills(webPreferences: Electron.WebPreferences, load: (w: BrowserWindow, q: Record<string, string>) => void, closed: () => void): void {
   if (win && !win.isDestroyed()) {
     if (win.isMinimized()) win.restore()
     win.show()
@@ -55,12 +56,15 @@ export function openSkills(webPreferences: Electron.WebPreferences, load: (w: Br
     hasShadow: false,
     frame: false,
     autoHideMenuBar: true,
+    ...overGameOptions(),
     webPreferences
   })
   win = w
+  keepOverGame(w)
   w.on('closed', () => {
     win = null
     stopVideo()
+    closed()
   })
   load(w, { view: 'skills' })
 }

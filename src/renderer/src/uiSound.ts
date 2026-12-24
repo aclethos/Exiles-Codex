@@ -54,7 +54,10 @@ const BOOK: Record<string, [Slot, string]> = {
   tabUp: ['soundTab', 'book-tab-up'],
   partDown: ['soundTab', 'book-filter-down'], // releasing one is silent in game too
   clickDown: ['soundClick', 'book-click-down'],
-  clickUp: ['soundClick', 'book-click-up']
+  clickUp: ['soundClick', 'book-click-up'],
+  // the skill browser: the Gemcutting window's own
+  gemOpen: ['soundOpen', 'gem-open'],
+  gemClose: ['soundClose', 'gem-close']
 }
 function playBook(kind: keyof typeof BOOK): void {
   const [slot, id] = BOOK[kind]
@@ -75,14 +78,17 @@ async function refresh(): Promise<void> {
 const CLICKABLE = "button, select, summary, a[href], [role='button'], input[type='checkbox'], input[type='radio']"
 
 /** Clicks anywhere play the click sound (tabs their own); the window's open sound plays once at start. */
-export function useUiSounds(opts: { openSound: boolean; book?: boolean }): void {
+export function useUiSounds(opts: { openSound: boolean; book?: boolean; gems?: boolean }): void {
   void refresh().then(() => {
     if (settings?.uiSounds) for (const [, id] of Object.values(BOOK)) void buffer(id)
-    if (opts.openSound) opts.book ? playBook('open') : play('soundOpen')
+    if (opts.openSound) opts.book ? playBook('open') : opts.gems ? playBook('gemOpen') : play('soundOpen')
   })
   window.poe.on('settings:changed', () => void refresh())
   window.poe.on('filters:changed', () => void refresh()) // the game rewrote its config (volume)
-  if (!opts.openSound) window.poe.on('filters:closed', () => playBook('close'))
+  if (!opts.openSound) {
+    window.poe.on('filters:closed', () => playBook('close'))
+    window.poe.on('skills:closed', () => playBook('gemClose'))
+  }
   window.poe.on('overlay:shown', () => {
     void refresh()
     play('soundOpen')
@@ -113,7 +119,7 @@ export function useUiSounds(opts: { openSound: boolean; book?: boolean }): void 
         pressed = null
         if (kind !== 'part') playBook(`${kind}Up`)
       } else if (el.classList.contains('close-x') || el.classList.contains('win-close')) {
-        if (!opts.book) play('soundClose') // the book's comes as it closes (filters:closed)
+        if (!opts.book && !opts.gems) play('soundClose') // those two sound as they close (filters:closed, skills:closed)
       }
       else if (el.classList.contains('gear-btn')) play('soundSettings')
       // the overlay's Filters tab is the book: it opens on the way in and closes on the way out

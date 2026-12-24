@@ -16,6 +16,7 @@ import { stopPob } from './pob/engine'
 import { openSkills, stopSkills } from './skills/window'
 import { releaseGameBar, syncGameBar } from './gameBar'
 import { giveBackFocus, startFocusWatch, stopFocusWatch, takeFocus, takingFocus, weAreInFront } from './gameFocus'
+import { bringBack, keepOverGame, onLeave, overGameOptions } from './overGame'
 import { setDraft } from './services/dpsSim'
 import { APP_NAME } from '../shared/brand'
 
@@ -67,7 +68,8 @@ function show(tab?: string, viaPad = false): void {
   if (!win) return
   setPadMode(viaPad)
   panelClosed = false
-  if (pair()?.isMinimized() === false) pair()!.moveTop() // both come back in front of the game
+  bringBack()
+  if (pair()?.isMinimized() === false && pair()!.isVisible()) pair()!.moveTop() // both come back in front of the game
   takeFocus(win)
   win.webContents.send('overlay:shown', tab ? { tab } : undefined)
 }
@@ -102,6 +104,7 @@ function partner(w: BrowserWindow): BrowserWindow | null {
 
 /** Focus left a window: if it went to another program (the game), the panel hides as it always does. */
 function onAnyBlur(): void {
+  onLeave()
   setTimeout(() => {
     const tree = pair()
     if (!tree || !win?.isVisible() || !getSettings().hideOnBlur) return
@@ -137,9 +140,11 @@ function openTree(file: string, side = false): void {
     backgroundColor: '#0e0d0c',
     frame: false, // the page draws the game's own title bar and buttons
     autoHideMenuBar: true,
+    ...overGameOptions(),
     webPreferences: webPreferences()
   })
   treeWins.set(file, w)
+  keepOverGame(w)
   w.on('focus', () => {
     if (pair() === w && win && !win.isVisible() && !panelClosed) win.showInactive()
   })
@@ -177,15 +182,22 @@ function openFilter(file: string, online: boolean): void {
     hasShadow: false,
     frame: false,
     autoHideMenuBar: true,
+    ...overGameOptions(),
     webPreferences: webPreferences()
   })
   filterWins.set(key, w)
+  keepOverGame(w)
   w.on('closed', () => {
     filterWins.delete(key)
     // the overlay plays the closing sound: this window is gone before it could
     if (win && !win.isDestroyed()) win.webContents.send('filters:closed')
   })
   loadView(w, { view: 'filter', file, ...(online ? { online: '1' } : {}) })
+}
+
+/** The overlay plays the closing sound: the skill browser is gone before it could. */
+const skillsClosed = (): void => {
+  if (win && !win.isDestroyed()) win.webContents.send('skills:closed')
 }
 
 /** Game Bar's controller button stays off while the Guide button opens the companion. */
@@ -307,14 +319,14 @@ if (importTest) {
     initFloating({ webPreferences, loadView })
     startFocusWatch()
     createWindow()
-    const stopWatchers = registerIpc({ win: () => win, hide, show, onSettings: applyHotkeys, useHotkey, openTree, openFilter, openSkills: () => openSkills(webPreferences(), loadView) })
+    const stopWatchers = registerIpc({ win: () => win, hide, show, onSettings: applyHotkeys, useHotkey, openTree, openFilter, openSkills: () => openSkills(webPreferences(), loadView, skillsClosed) })
     // Dev self-test: POE_COMPANION_TREE=<build file> opens the tree editor at launch.
     if (process.env['POE_COMPANION_TREE']) openTree(process.env['POE_COMPANION_TREE'])
 // Dev self-test: POE_COMPANION_FILTER=<file> (or online:<id>) opens the filter editor at launch.
 const devFilter = process.env['POE_COMPANION_FILTER']
 if (devFilter) openFilter(devFilter.replace(/^online:/, ''), devFilter.startsWith('online:'))
     // Dev self-test: POE_COMPANION_SKILLS=1 opens the skill browser at launch.
-    if (process.env['POE_COMPANION_SKILLS']) openSkills(webPreferences(), loadView)
+    if (process.env['POE_COMPANION_SKILLS']) openSkills(webPreferences(), loadView, skillsClosed)
     applyHotkeys()
     // Guide opens the panel, or brings it forward if it's open behind something; closes it if in front.
     startGamepad({ main: () => win, showMain: () => show(undefined, true), toggleMain: () => (win?.isVisible() && win.isFocused() ? hide() : show(undefined, true)), hideMain: hide, closeFloating, partner })

@@ -23,7 +23,9 @@
 .sb-title { position: absolute; left: 440px; top: 34px; width: 480px; height: 94px; text-align: center; --win-drag: yes; }
 .sb-title h1 { height: 62px; display: grid; place-items: center; font: 32px var(--head); color: #120b04; }
 .sb-title h2 { height: 30px; display: grid; place-items: center; font: 22px var(--head); color: #c9a764; text-shadow: 0 1px 3px #000; }
-.sb .sb-close { position: absolute; left: 1159px; top: 77px; width: 40px; height: 40px; }
+.sb .sb-close { position: absolute; left: 1158px; top: 78px; width: 44px; height: 44px; font-size: 0; background: url('../assets/game/close.png') center / 100% 100% no-repeat; }
+.sb .sb-close:hover { background-image: url('../assets/game/close-hover.png'); }
+.sb .sb-close:active { background-image: url('../assets/game/close-down.png'); }
 .sb-search { position: absolute; left: 476px; top: 1354px; width: 410px; height: 60px; }
 .sb-search input { width: 100%; height: 100%; box-sizing: border-box; padding: 0 50px; border: none; outline: none; background: url('../assets/game/icon-search.png') 14px center / 26px auto no-repeat; font: 26px var(--head); color: #e6dcc3; text-align: center; }
 .sb-search input::placeholder { color: #7d7667; }
@@ -35,12 +37,14 @@
 .sb-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 10px; }
 .sb .sb-card { position: relative; width: 216px; height: 156px; display: flex; flex-direction: column; align-items: center; background: url('../assets/game/gemcut/card-frame.webp') center / 100% 100% no-repeat, url('../assets/game/gemcut/card.webp') center / 100% 100% no-repeat; }
 .sb-card:hover { filter: brightness(1.3); }
-.sb-card.on { background: url('../assets/game/gemcut/card-on.webp') center 60% / 262px 200px no-repeat; }
+.sb-card.on { background: url('../assets/game/gemcut/card-on.webp') center -27px / 262px 206px no-repeat; }
 .sb-icon { width: 92px; height: 88px; display: grid; place-items: center; background: url('../assets/game/gemcut/icon.webp') center / 118px no-repeat; }
 .sb-icon img { width: 66px; height: 66px; }
 .sb-card.on .sb-icon, .sb-card:hover .sb-icon { background: url('../assets/game/gemcut/icon-glow.webp') center / 118px no-repeat, url('../assets/game/gemcut/icon.webp') center / 118px no-repeat; }
-.sb-card b { max-width: 206px; font: 22px/1.05 var(--head); color: #e3d6b3; text-align: center; text-shadow: 0 1px 3px #000; }
-.sb-card em { margin-top: 3px; max-width: 206px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; font-style: normal; color: #9b9380; }
+.sb-label { width: 100%; height: 65px; margin-top: -1px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.sb-card b { max-width: 206px; font: 22px/0.92 var(--head); color: #e3d6b3; text-align: center; text-shadow: 0 1px 3px #000; }
+.sb-card.on em { color: #d3c6a0; }
+.sb-card em { line-height: 17px; max-width: 206px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; font-style: normal; color: #9b9380; }
 .sb-has { position: absolute; right: 10px; top: 10px; width: 26px; height: 26px; background: url('../assets/game/gemcut/play-hover.webp') center / contain no-repeat; opacity: 0.55; }
 .sb-none { padding: 200px 60px; text-align: center; font: 28px var(--head); }
 .sb-none .btn { display: block; margin: 24px auto; padding: 10px 30px; }
@@ -64,7 +68,14 @@
 .sb-name img { width: 58px; height: 58px; display: block; }
 .sb-name h3 { font: 32px var(--head); color: #7fd9c4; text-shadow: 0 2px 4px #000; }
 .sb-level { position: relative; flex: none; display: flex; align-items: center; gap: 20px; padding: 12px 26px 8px; font: 25px var(--head); color: #e6dcc3; }
-.sb-level > span { width: 110px; }
+.sb-level > span { width: 150px; }
+.sb-level.sb-quality { align-items: flex-start; padding-top: 0; }
+.sb-quality > div { flex: 1; }
+.sb-quality .slider { display: block; width: 100%; margin-top: 5px; }
+/* each mark is centred under where the thumb stops */
+.sb-marks { display: flex; justify-content: space-between; margin: 2px -9px 0; }
+.sb .sb-marks button { width: 40px; font: 19px var(--head); color: #8e8874; text-align: center; }
+.sb .sb-marks button:hover, .sb .sb-marks button.on { color: #e9d3a0; }
 .sb-level .slider { flex: 1; }
 .sb-about { position: relative; min-height: 0; overflow: hidden auto; padding: 0 26px 20px; line-height: 1.32; }
 .sb-tags { color: #8e8874; }

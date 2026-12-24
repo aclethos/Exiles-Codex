@@ -23,7 +23,7 @@ try {
   startPad()
   // Editor windows sound like a panel opening when they appear; the overlay does on overlay:shown.
   const view = new URLSearchParams(location.search).get('view')
-  useUiSounds({ openSound: view === 'tree' || view === 'filter' || view === 'skills', book: view === 'filter' })
+  useUiSounds({ openSound: view === 'tree' || view === 'filter' || view === 'skills', book: view === 'filter', gems: view === 'skills' })
 } catch (e) {
   console.error(e)
 }

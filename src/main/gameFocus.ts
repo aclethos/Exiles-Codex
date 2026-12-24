@@ -4,7 +4,7 @@
 import { BrowserWindow } from 'electron'
 
 type Fn = (...a: unknown[]) => unknown
-let api: { fg: Fn; pidOf: Fn; set: Fn; isWin: Fn; iconic: Fn } | null = null
+let api: { fg: Fn; pidOf: Fn; set: Fn; isWin: Fn; iconic: Fn; find: Fn; place: Fn } | null = null
 let lastOther: unknown = null // the last window outside this app that had focus (normally the game)
 let timer: NodeJS.Timeout | null = null
 
@@ -19,7 +19,9 @@ function load(): typeof api {
       pidOf: u.func('uint32 __stdcall GetWindowThreadProcessId(void* hwnd, _Out_ uint32* pid)'),
       set: u.func('bool __stdcall SetForegroundWindow(void* hwnd)'),
       isWin: u.func('bool __stdcall IsWindow(void* hwnd)'),
-      iconic: u.func('bool __stdcall IsIconic(void* hwnd)')
+      iconic: u.func('bool __stdcall IsIconic(void* hwnd)'),
+      find: u.func('void* __stdcall FindWindowW(str16 cls, str16 title)'),
+      place: u.func('bool __stdcall SetWindowPos(intptr hwnd, void* after, int x, int y, int cx, int cy, uint32 flags)')
     }
   } catch (e) {
     console.warn('focus helper unavailable', e)
@@ -64,6 +66,36 @@ export function weAreInFront(): boolean {
   const pid = [0]
   a.pidOf(h, pid)
   return pid[0] === process.pid
+}
+
+/** The game's window. POE_COMPANION_GAMEWIN names a stand-in for tests. */
+const gameWindow = (): unknown => {
+  const test = process.env['POE_COMPANION_GAMEWIN']
+  return load()?.find(test ? null : 'POEWindowClass', test ?? 'Path of Exile 2') ?? null
+}
+
+/** Is the game running and not minimized? */
+export function gameOnScreen(): boolean {
+  const g = gameWindow()
+  return Boolean(g && !api!.iconic(g))
+}
+
+/** Whose window is in front. */
+export function frontWindow(): 'ours' | 'game' | 'other' | 'none' {
+  const h = load()?.fg()
+  if (!h) return 'none'
+  if (weAreInFront()) return 'ours'
+  const [front, game] = [[0], [0]]
+  api!.pidOf(h, front)
+  const g = gameWindow()
+  if (g) api!.pidOf(g, game)
+  return front[0] === game[0] ? 'game' : 'other'
+}
+
+/** Slips one of our windows right behind the one in front. */
+export function putBehindFront(w: BrowserWindow): void {
+  const h = load()?.fg()
+  if (h) api!.place(w.getNativeWindowHandle().readBigInt64LE(), h, 0, 0, 0, 0, 0x13) // keep size, place and focus
 }
 
 /** Windows being put in front right now: their minimize / move / blur events aren't the player's. */

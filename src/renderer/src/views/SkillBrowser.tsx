@@ -8,7 +8,7 @@ import { gemIcon } from '../components/SkillPanel'
 import { Slider } from '../components/Slider'
 import KeyText, { plain, wordOf } from '../skills/KeyText'
 import { useVideo } from '../skills/useVideo'
-import type { BookSkill } from '../../../shared/types'
+import { SKILL_QUALITY, type BookSkill } from '../../../shared/types'
 
 const [W, H] = [2240, 1460] // the art's own size; the whole window is scaled to fit (see main/skills/window.ts)
 const urls = (g: Record<string, unknown>) => Object.fromEntries(Object.entries(g).map(([k, v]) => [k.split('/').pop()!.replace(/\.\w+$/, ''), v as string]))
@@ -39,6 +39,7 @@ export default function SkillBrowser() {
   const [cls, setCls] = useKept<string>('skills.class', ALL)
   const [kind, setKind] = useKept<string>('skills.kind', 'skill')
   const [level, setLevel] = useKept<number>('skills.level', 20)
+  const [quality, setQuality] = useKept<number>('skills.quality', 20)
   const [sound, setSound] = useKept<string>('skills.sound', 'on')
   const [query, setQuery] = useState('')
   const [picked, setPicked] = useState<BookSkill | null>(null)
@@ -135,8 +136,10 @@ export default function SkillBrowser() {
                   {skills.map((s) => (
                     <button key={s.id} className={`sb-card ${picked?.id === s.id ? 'on' : ''}`} onClick={() => setPicked(s)}>
                       <span className="sb-icon">{gemIcon(s.id) && <img src={gemIcon(s.id)} alt="" />}</span>
-                      <b>{s.name}</b>
-                      <em>{s.weapons.join(', ')}</em>
+                      <span className="sb-label">
+                        <b>{s.name}</b>
+                        <em>{s.weapons.join(', ')}</em>
+                      </span>
                       {s.video && <i className="sb-has" title="Has a preview video" />}
                     </button>
                   ))}
@@ -187,19 +190,27 @@ export default function SkillBrowser() {
                 <span>Level {level}</span>
                 <Slider value={level} min={1} max={20} title="Gem level" onChange={setLevel} />
               </div>
+              <div className="sb-level sb-quality">
+                <span>Quality {quality}%</span>
+                <div>
+                  <Slider value={quality} min={0} max={20} step={5} title="Gem quality" onChange={setQuality} />
+                  <div className="sb-marks">{SKILL_QUALITY.map((n) => <button key={n} className={n === quality ? 'on' : ''} data-pad-skip="" onClick={() => setQuality(n)}>{n}</button>)}</div>
+                </div>
+              </div>
               <div className="sb-about" ref={about}>
                 <p className="sb-tags">{picked.tags.join(', ')}</p>
                 <p className="sb-fact"><span>Tier</span> {picked.tier}{picked.needs.length > 0 && <> · <span>Requires</span> {picked.needs.join(', ')}</>}</p>
                 {picked.parts.map((p, i) => {
                   const at = p.levels[level - 1]
+                  const extra = p.quality[SKILL_QUALITY.indexOf(quality)] ?? []
                   return (
                     <div key={i} className="sb-part">
                       {p.head && <h4>{p.head}</h4>}
                       {at.facts.map(([k, v]) => <p key={k} className="sb-fact"><span>{k}:</span> {v}</p>)}
                       {p.desc && <p className="sb-desc"><KeyText text={p.desc} onWord={open(0)} /></p>}
                       {at.lines.map((l, j) => <p key={j} className="sb-stat"><KeyText text={l} onWord={open(0)} /></p>)}
-                      {p.quality.length > 0 && <p className="sb-fact sb-q"><span>Additional Effects From Quality (0–20%):</span></p>}
-                      {p.quality.map((l, j) => <p key={j} className="sb-stat"><KeyText text={l} onWord={open(0)} /></p>)}
+                      {p.quality.length > 0 && <p className="sb-fact sb-q"><span>Additional Effects From Quality:</span>{!extra.length && ` None at ${quality}%`}</p>}
+                      {extra.map((l, j) => <p key={j} className="sb-stat"><KeyText text={l} onWord={open(0)} /></p>)}
                     </div>
                   )
                 })}

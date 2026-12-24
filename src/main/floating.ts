@@ -5,6 +5,7 @@ import { readJson, writeJson } from './store'
 import { getSettings } from './settings'
 import type { TradeWhisper } from '../shared/types'
 import { giveBackFocus, takeFocus, takingFocus } from './gameFocus'
+import { minimizeWindow } from './overGame'
 import { copiedByPad } from './padCopy'
 import { setPadMode } from './gamepad'
 
@@ -298,7 +299,7 @@ export function initFloating(k: Kit): void {
     wrap((e, action: 'minimize' | 'maximize' | 'close') => {
       const w = from(e)
       if (!w) return
-      if (action === 'minimize') w.minimize()
+      if (action === 'minimize') minimizeWindow(w)
       else if (action === 'maximize') w.isMaximized() ? w.unmaximize() : w.maximize()
       else if (action === 'close') w.close()
     })

@@ -686,12 +686,14 @@ export interface UpdateStatus {
   error?: string
 }
 
+/** The gem qualities the skill browser shows, in %. */
+export const SKILL_QUALITY = [0, 5, 10, 15, 20]
 /** One heading of a skill's tooltip (a skill can have several parts), at levels 1 to 20. */
 export interface SkillPart {
   head: string
   desc: string // may hold the game's keyword links: [Poison] or [Poison|Poisoned]
   levels: { facts: [string, string][]; lines: string[] }[]
-  quality: string[]
+  quality: string[][] // the bonus lines at each of SKILL_QUALITY; empty when quality does nothing here
 }
 export interface BookSkill {
   id: string
@@ -722,6 +724,7 @@ export type PoeEvent =
   | 'sim:changed'
   | 'filters:changed'
   | 'filters:closed' // an editor window closed
+  | 'skills:closed'
   | 'overlay:shown'
   | 'holdings:changed'
   | 'game:state'

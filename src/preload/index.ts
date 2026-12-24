@@ -15,6 +15,7 @@ const EVENTS: PoeEvent[] = [
   'sim:changed',
   'filters:changed',
   'filters:closed',
+  'skills:closed',
   'overlay:shown',
   'holdings:changed',
   'builds:imported',
