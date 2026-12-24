@@ -13,6 +13,7 @@ import { startCrashLog } from './crashLog'
 import { closeFloating, initFloating, prepareFloating } from './floating'
 import { setPadMode, startGamepad, stopGamepad } from './gamepad'
 import { stopPob } from './pob/engine'
+import { openSkills, stopSkills } from './skills/window'
 import { releaseGameBar, syncGameBar } from './gameBar'
 import { giveBackFocus, startFocusWatch, stopFocusWatch, takeFocus, takingFocus, weAreInFront } from './gameFocus'
 import { setDraft } from './services/dpsSim'
@@ -306,12 +307,14 @@ if (importTest) {
     initFloating({ webPreferences, loadView })
     startFocusWatch()
     createWindow()
-    const stopWatchers = registerIpc({ win: () => win, hide, show, onSettings: applyHotkeys, useHotkey, openTree, openFilter })
+    const stopWatchers = registerIpc({ win: () => win, hide, show, onSettings: applyHotkeys, useHotkey, openTree, openFilter, openSkills: () => openSkills(webPreferences(), loadView) })
     // Dev self-test: POE_COMPANION_TREE=<build file> opens the tree editor at launch.
     if (process.env['POE_COMPANION_TREE']) openTree(process.env['POE_COMPANION_TREE'])
 // Dev self-test: POE_COMPANION_FILTER=<file> (or online:<id>) opens the filter editor at launch.
 const devFilter = process.env['POE_COMPANION_FILTER']
 if (devFilter) openFilter(devFilter.replace(/^online:/, ''), devFilter.startsWith('online:'))
+    // Dev self-test: POE_COMPANION_SKILLS=1 opens the skill browser at launch.
+    if (process.env['POE_COMPANION_SKILLS']) openSkills(webPreferences(), loadView)
     applyHotkeys()
     // Guide opens the panel, or brings it forward if it's open behind something; closes it if in front.
     startGamepad({ main: () => win, showMain: () => show(undefined, true), toggleMain: () => (win?.isVisible() && win.isFocused() ? hide() : show(undefined, true)), hideMain: hide, closeFloating, partner })
@@ -321,6 +324,7 @@ if (devFilter) openFilter(devFilter.replace(/^online:/, ''), devFilter.startsWit
       stopFocusWatch()
       stopGamepad()
       stopPob()
+      stopSkills()
       releaseGameBar()
       stopWatchers()
       globalShortcut.unregisterAll()

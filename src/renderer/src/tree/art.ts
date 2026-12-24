@@ -54,6 +54,7 @@ export interface Scene {
   hover: number
   found: Set<number> // search results
   root?: number
+  roots: Set<number> // every starting point open to the build
   ascStart?: number
   jewels: Placed[] // in the sockets
   changed: Map<number, { kind: string; icon?: string }> // passives they change
@@ -111,7 +112,7 @@ export function drawScene(gl: TreeGl, s: Scene): void {
   if (start) ringOn.rect(0, 0, 2000, 2000, whole, WHITE, 1, Math.PI / 2 + Math.atan2(start.y, start.x))
   ring.rect(0, 0, 2000, 2000, whole)
 
-  const have = (h: number) => s.alloc.has(h) || s.path.has(h) || h === s.root || h === s.ascStart
+  const have = (h: number) => s.alloc.has(h) || s.path.has(h) || s.roots.has(h) || h === s.ascStart
   const fx = new Quads('mastery', ...SIZE.mastery)
   const pattern = (x: number, y: number, name: string, on: boolean) => atlas.mastery[name] && fx.rect(x, y, 380, 376, atlas.mastery[name], on ? WHITE : [1, 1, 1, 0.15])
   for (const i of s.layout.images) if (!i.needs || i.needs.every((h) => s.alloc.has(h))) pattern(i.x, i.y, i.fx, i.of.some((h) => s.alloc.has(h)))

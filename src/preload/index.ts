@@ -7,6 +7,7 @@ const call =
     ipcRenderer.invoke(channel, ...args)
 
 const EVENTS: PoeEvent[] = [
+  'skills:videoEnded',
   'update:status',
   'builds:changed',
   'tree:saved',
@@ -91,6 +92,7 @@ const api: PoeApi = {
   ninja: { leagues: call('ninja:leagues'), categories: call('ninja:categories'), category: call('ninja:category') } as PoeApi['ninja'],
   tree: { layout: call('tree:layout'), open: call('tree:open'), attributes: call('tree:attributes'), save: call('tree:save'), draft: call('tree:draft'), jewels: call('tree:jewels'), jewelInfo: call('tree:jewelInfo') } as PoeApi['tree'],
   gems: { data: call('gems:data') } as PoeApi['gems'],
+  skills: { open: call('skills:open'), book: call('skills:book'), connect: call('skills:connect') } as PoeApi['skills'],
   holdings: {
     list: call('holdings:list'),
     remove: call('holdings:remove'),
@@ -145,5 +147,8 @@ const api: PoeApi = {
     return () => ipcRenderer.removeListener(event, listener)
   }
 }
+
+// a port can't cross contextBridge: it is handed to the page as a window message
+ipcRenderer.on('skills:video', (e) => (globalThis as unknown as { postMessage: (m: string, to: string, ports: unknown[]) => void }).postMessage('skills-video', '*', e.ports))
 
 contextBridge.exposeInMainWorld('poe', api)

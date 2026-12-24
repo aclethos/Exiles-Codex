@@ -320,10 +320,13 @@ export default function TreeEditor() {
   const visible = (n: TreeNodeView) => (!n.asc || n.asc === ascId) && (!n.needs || alloc.has(n.h) || n.needs.every((h) => alloc.has(h))) && (!n.granted || opened.has(n.h))
 
   // ---- allocation rules ----
-  /** What a walk from the class start gets to with regular points, and one weapon set's. Jewels on the way
-   *  open other starting points (Split Personality) and passives that need no connection (Controlled Metamorphosis). */
+  /** What a walk from the class start gets to with regular points, and one weapon set's. Ascendancy passives
+   *  open other starting points (Pathfinder's Path of the Sorceress), and so do jewels on the way (Split
+   *  Personality); some jewels open passives that need no connection (Controlled Metamorphosis). */
   function connected(m: Mode, a: Alloc, k: Socks): { on: Set<number>; roots: number[]; free: Placed[] } {
-    const roots = root === undefined ? [] : [root]
+    const startOf = (name?: string) => name && layout?.classes.find((c) => c.name === name)?.root
+    const opens = [...a.keys()].flatMap((h) => startOf(g?.byHash.get(h)?.start) || [])
+    const roots = root === undefined ? [] : [...new Set([root, ...opens])]
     const on = new Set(roots)
     if (!g || !layout) return { on, roots, free: [] }
     const jewelsIn = inPlace(a, k)
@@ -338,7 +341,7 @@ export default function TreeEditor() {
       const live = jewelsIn.filter((p) => on.has(p.node.h))
       free = live.filter((p) => p.info.free)
       for (const p of live) {
-        const r = p.info.start && layout.classes.find((c) => c.name === p.info.start)?.root
+        const r = startOf(p.info.start)
         if (r && !on.has(r)) (on.add(r), roots.push(r), q.push(r))
       }
       if (!q.length) return { on, roots, free }
@@ -395,8 +398,10 @@ export default function TreeEditor() {
       return seen
     }
     const out: Alloc = new Map()
-    const ways = ([0, 1, 2, 3] as const).map((m) => connected(m, a, k))
     const ascReach = asc ? reach([asc.start], (h) => a.has(h) && g.byHash.get(h)?.asc === asc.id) : new Set<number>()
+    // a starting point goes with the ascendancy passive that opened it
+    const kept: Alloc = new Map([...a].filter(([h]) => !g.byHash.get(h)?.asc || ascReach.has(h)))
+    const ways = ([0, 1, 2, 3] as const).map((m) => connected(m, kept, k))
     const three = [...ascReach].some((h) => extraSet(g.byHash.get(h)))
     for (const [h, s] of a) {
       const n = g.byHash.get(h)
@@ -407,6 +412,12 @@ export default function TreeEditor() {
       } else if (ways[s].on.has(h) || ways[s].free.some((p) => near(p, n))) out.set(h, s)
     }
     return out
+  }
+
+  /** Of some passives only one can be had (Path of the Sorceress or of the Warrior): what the way to another one replaces. */
+  const replaced = (path: number[], a: Alloc): number[] => {
+    const at = new Set(path.flatMap((h) => g?.byHash.get(h)?.choice ?? []))
+    return at.size ? [...a.keys()].filter((h) => !path.includes(h) && at.has(g!.byHash.get(h)?.choice ?? 0)) : []
   }
 
   /** Attribute choices you can make now (Pathfinder's three extra ones need their notable). */
@@ -440,8 +451,10 @@ export default function TreeEditor() {
     const path = pathTo(h, n.asc ? 0 : mode, alloc)
     if (!path.length) return setMsg({ kind: 'error', text: n.asc ? "That node isn't in this build's ascendancy." : "Can't reach that node from your tree." })
     const next = new Map(alloc)
+    const out = replaced(path, alloc)
+    for (const o of out) next.delete(o)
     for (const p of path) next.set(p, g.byHash.get(p)?.asc ? 0 : mode)
-    commit(next, ascId, withAttrs(path, travel))
+    commit(out.length ? prune(next) : next, ascId, withAttrs(path, travel))
     if (isSocket(n)) setAsking(h)
   }
 
@@ -684,12 +697,15 @@ export default function TreeEditor() {
   }, [ready])
 
   const losing = useMemo(() => {
-    if (!hover || !alloc.has(hover.h) || asking || isSocket(g!.byHash.get(hover.h)!)) return new Set<number>()
+    const out = !hover || asking ? [] : !alloc.has(hover.h) ? replaced(preview, alloc) : isSocket(g!.byHash.get(hover.h)!) ? [] : [hover.h]
+    if (!hover || !out.length) return new Set<number>()
     const next = new Map(alloc)
-    next.delete(hover.h)
+    for (const h of out) next.delete(h)
+    if (!alloc.has(hover.h)) for (const h of preview) next.set(h, 0)
     const left = prune(next, new Map([...socks].filter(([o]) => o !== hover.h)))
     return new Set([...alloc.keys()].filter((h) => !left.has(h)))
-  }, [hover?.h, alloc, g, ascId, asking, socks, infoOf])
+  }, [hover?.h, preview, alloc, g, ascId, asking, socks, infoOf])
+  const roots = useMemo(() => new Set(([0, 1, 2, 3] as const).flatMap((m) => connected(m, alloc, socks).roots)), [alloc, g, ascId, socks, infoOf, gear])
   const attrIcon = useMemo(() => new Map(layout?.attributes.map((a) => [a.name, a.icon]) ?? []), [layout])
   // what a click would allocate; an open choice keeps showing its own way
   const way = useMemo(() => (asking && !alloc.has(asking) ? new Set(pathTo(asking, mode, alloc)) : previewSet), [asking, previewSet, alloc, mode, g])
@@ -707,6 +723,7 @@ export default function TreeEditor() {
       hover: asking || hover?.h || 0,
       found: matchSet,
       root,
+      roots,
       ascStart: asc?.start,
       jewels: working,
       changed,
@@ -714,7 +731,7 @@ export default function TreeEditor() {
       open: opened,
       art: asc?.name ?? ''
     })
-  }, [layout, g, alloc, attrs, way, losing, hover?.h, asking, matchSet, root, ascId, ready, working, changed, opened, pictures === 1])
+  }, [layout, g, alloc, attrs, way, losing, hover?.h, asking, matchSet, root, roots, ascId, ready, working, changed, opened, pictures === 1])
   useEffect(() => {
     if (!size.w || !size.h) return
     const id = requestAnimationFrame(() => gl.current?.draw(view, size.w, size.h))
@@ -1005,7 +1022,7 @@ export default function TreeEditor() {
                 : alloc.has(hn.h)
                   ? `Allocated${alloc.get(hn.h) ? ` with weapon set ${alloc.get(hn.h)} points` : ''} · ${hn.kind === 'attribute' ? 'click to change, right-click to refund' : 'click to refund'}`
                   : preview.length
-                    ? `Click to ${hn.kind === 'attribute' ? 'choose an attribute' : 'allocate'}: ${preview.length} point${preview.length === 1 ? '' : 's'}${mode && !hn.asc ? ` (weapon set ${mode})` : ''}`
+                    ? `Click to ${hn.kind === 'attribute' ? 'choose an attribute' : 'allocate'}: ${preview.length} point${preview.length === 1 ? '' : 's'}${mode && !hn.asc ? ` (weapon set ${mode})` : ''}${replaced(preview, alloc).map((h) => `, in place of ${g.byHash.get(h)?.name}`).join('')}`
                     : hn.asc && hn.asc !== ascId
                       ? 'Another ascendancy'
                       : 'Not reachable from your tree'}

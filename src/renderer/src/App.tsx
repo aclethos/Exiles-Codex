@@ -8,6 +8,7 @@ import WarMapView from './views/WarMapView'
 import SettingsView from './views/SettingsView'
 import TreeEditor from './views/TreeEditor'
 import FilterEditor from './views/FilterEditor'
+import SkillBrowser from './views/SkillBrowser'
 import PlayView from './views/PlayView'
 import PricePopup from './float/PricePopup'
 import GuideOverlay from './float/GuideOverlay'
@@ -38,6 +39,7 @@ export default function App() {
   const view = new URLSearchParams(location.search).get('view')
   if (view === 'tree') return <TreeEditor />
   if (view === 'filter') return <FilterEditor />
+  if (view === 'skills') return <SkillBrowser />
   if (view === 'price') return <PricePopup />
   if (view === 'guide') return <GuideOverlay />
   if (view === 'stash') return <StashOverlay />

@@ -56,6 +56,8 @@ export interface TreeNodeView {
   frame?: [string, string, string] // allocated, on the path, not allocated; absent = the usual frame for its kind
   fx?: string // pattern that lights up behind it
   flavour?: string
+  start?: string // class whose starting point it opens (Pathfinder's Path of the Sorceress)
+  choice?: number // the passive that offers it as one of several, of which only one can be had
   needs?: number[] // only on the tree while all of these are allocated (Oracle's hidden passives)
   socket?: boolean // a notable that also holds a jewel (Lich)
   granted?: number // a socket opened by something else: 1-5 by the Voices jewel, 0 by gear ("Allocates …")
@@ -684,7 +686,35 @@ export interface UpdateStatus {
   error?: string
 }
 
+/** One heading of a skill's tooltip (a skill can have several parts), at levels 1 to 20. */
+export interface SkillPart {
+  head: string
+  desc: string // may hold the game's keyword links: [Poison] or [Poison|Poisoned]
+  levels: { facts: [string, string][]; lines: string[] }[]
+  quality: string[]
+}
+export interface BookSkill {
+  id: string
+  name: string
+  tier: number
+  weapons: string[] // the game's gemcutting groups ("Bow", "Occult"); each belongs to a class
+  spirit: boolean // cut from uncut spirit gems
+  tags: string[]
+  needs: string[] // Str, Dex, Int
+  video?: string // file in the game's Art/Videos/SkillTutorials
+  art?: string // still picture (assets/game/gemcut/art)
+  parts: SkillPart[]
+}
+export interface SkillBook {
+  format: number
+  skills: BookSkill[]
+}
+/** Between the skill browser and its video process. */
+export type VideoAsk = { type: 'play'; id: number; file: string; volume: number } | { type: 'pause'; on: boolean } | { type: 'volume'; volume: number } | { type: 'drawn' } | { type: 'stop' }
+export type VideoSay = { type: 'frame'; id: number; w: number; h: number; data: Uint8Array } | { type: 'error'; id: number; text: string }
+
 export type PoeEvent =
+  | 'skills:videoEnded'
   | 'update:status'
   | 'builds:changed'
   | 'tree:saved'
@@ -731,6 +761,8 @@ export interface PoeApi {
   crashLog: { status(): Promise<Result<CrashLogStatus>>; open(): Promise<Result<void>>; report(text: string): Promise<Result<void>> }
   update: { status(): Promise<Result<UpdateStatus>>; check(): Promise<Result<UpdateStatus>>; install(): Promise<Result<UpdateStatus>> }
   gems: { data(): Promise<Result<GemData>> }
+  /** The skill browser's window. `connect` answers with a 'skills-video' window message carrying the videos' port. */
+  skills: { open(): Promise<Result<void>>; book(): Promise<Result<SkillBook>>; connect(): Promise<Result<void>> }
   tree: {
     layout(): Promise<Result<TreeLayout>>
     /** The attribute chosen on each attribute passive of a build, by passive id. */

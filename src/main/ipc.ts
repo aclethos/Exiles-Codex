@@ -24,6 +24,8 @@ import { gameCursor, gameSoundVolume } from './services/gameCursor'
 import * as wealth from './services/wealth'
 import * as holdings from './services/holdings'
 import { treeLayout } from './services/treeLayout'
+import { skillBook } from './services/skillBook'
+import { connectVideo } from './skills/window'
 import { gemData } from './services/gems'
 import { getCategories, setCategories } from './services/buildCategories'
 import * as sim from './services/dpsSim'
@@ -60,6 +62,7 @@ export interface IpcOptions {
   useHotkey: (key: string | null) => boolean
   openTree: (file: string, beside?: boolean) => void
   openFilter: (file: string, online: boolean) => void
+  openSkills: () => void
 }
 
 export function registerIpc(opts: IpcOptions): () => void {
@@ -206,6 +209,16 @@ export function registerIpc(opts: IpcOptions): () => void {
   handle('tree:jewels', (file: string) => sim.buildJewels(file))
   handle('tree:jewelInfo', (texts: string[]) => sim.jewelInfo(Array.isArray(texts) ? texts : []))
   handle('gems:data', () => gemData())
+  handle('skills:open', () => opts.openSkills())
+  handle('skills:book', () => skillBook())
+  ipcMain.handle('skills:connect', (e) => {
+    try {
+      connectVideo(BrowserWindow.fromWebContents(e.sender))
+      return { ok: true, data: undefined }
+    } catch (err) {
+      return { ok: false, error: (err as Error).message }
+    }
+  })
   // The tree window's unsaved changes, for the simulator only: nothing is written.
   handle('tree:draft', (file: string, draft: sim.TreeDraft | null) => {
     if (sim.setDraft(file, draft)) emit('tree:draft', { file })

@@ -298,16 +298,21 @@ function handlers.simulate(req)
   -- passive tree: .build ids are PoB's node stringIds
   local spec = build.spec
   local byString = {}
+  local offers = {} -- a passive PoB keeps as an option of another one (Path of the Sorceress, of Path Seeker)
   for id, node in pairs(spec.nodes) do
     if node.stringId then byString[node.stringId] = id end
+    if node.isMultipleChoiceVariant then
+      for _, o in ipairs(spec.tree.nodes[id].options or {}) do if o.effectId then offers[o.effectId] = id end end
+    end
   end
-  local hashes, weaponSets, missing, attributes = {}, {}, 0, {}
+  local hashes, weaponSets, missing, attributes, picked = {}, {}, 0, {}, {}
   for _, p in ipairs(req.passives or {}) do
     local id = byString[p.id]
     if id then
       hashes[#hashes + 1] = id
       if p.weapon_set and p.weapon_set > 0 then weaponSets[id] = p.weapon_set end
       if p.attribute then attributes[id] = p.attribute end
+    elseif p.option and offers[p.option] then picked[offers[p.option]] = { variantEffectId = p.option }
     else missing = missing + 1 end
   end
   -- jewels first: which passives stay allocated can depend on them (Controlled Metamorphosis, Split Personality)
@@ -331,7 +336,7 @@ function handlers.simulate(req)
   if missing > 0 then warn(missing .. " passive(s) are not in Path of Building's tree") end
   local who = req.ascendancy ~= "" and req.ascendancy or req.className
   local ok, err = pcall(function()
-    spec:ImportFromNodeList(who, nil, nil, 0, hashes, weaponSets, {}, {}, latestTreeVersion)
+    spec:ImportFromNodeList(who, nil, nil, 0, hashes, weaponSets, picked, {}, latestTreeVersion)
     -- attribute passives: what the player chose on each (one without a choice grants nothing)
     if next(attributes) then
       for id, name in pairs(attributes) do

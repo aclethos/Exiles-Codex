@@ -198,13 +198,15 @@ async function buildRequest(buildFile: string, sim: SimFile, mainSkill?: number,
   }
   const socketed = Object.entries(sockets).filter(([, slot]) => sim.items[slot])
   const open = new Set(socketed.length ? await openSockets(sim.items, new Set(passives.keys()), sockets) : [])
+  // passives picked from several (Path of the Sorceress): Path of Building knows them by number, as options
+  const options = new Map((await treeLayout().catch(() => null))?.nodes.flatMap((n): [string, number][] => (n.choice ? [[n.id, n.h]] : [])))
   const req = {
     op: 'simulate',
     name: b.name,
     level: sim.level,
     className: sim.className ?? '',
     ascendancy: b.ascendancy ?? '',
-    passives: [...passives].map(([id, weapon_set]) => ({ id, weapon_set, attribute: chosen?.[id] })),
+    passives: [...passives].map(([id, weapon_set]) => ({ id, weapon_set, attribute: chosen?.[id], option: options.get(id) })),
     skills: (b.skills ?? []).map((s) => ({
       id: idOf(s),
       level: sim.gemLevel,

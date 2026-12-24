@@ -81,6 +81,9 @@ export default function BuildsView() {
   return (
     <>
       <ImportBox onImported={(f) => setSelected(f)} />
+      <Section title="Skill Preview" right={<button className="btn small" onClick={() => void window.poe.skills.open().then((r) => !r.ok && setErr(r.error))}>Open</button>}>
+        <p className="muted small">Every skill in the game, with its preview video and tooltip. No gem needed.</p>
+      </Section>
       <Section
         title="Build Planner"
         right={

@@ -29,7 +29,7 @@ interface RawSkill {
   support_gem?: { allowed_types?: string[]; excluded_types?: string[]; added_types?: string[] }
 }
 
-async function getJson<T>(path: string): Promise<T> {
+export async function getJson<T>(path: string): Promise<T> {
   const res = await fetch(`${BASE}/${path}`, { headers: { 'User-Agent': UA } })
   if (!res.ok) throw new Error(`HTTP ${res.status} for ${path}`)
   return (await res.json()) as T

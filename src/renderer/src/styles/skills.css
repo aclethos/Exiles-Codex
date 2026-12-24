@@ -1,0 +1,83 @@
+/* The skill browser, on the game's own Gemcutting art. Sizes are the art's (2240 x 1460 in all);
+   the window scales the lot. The frame sits at x 210: its opening is x 169-1191, y 139-1341 inside it. */
+.sb-app { position: fixed; inset: 0; overflow: hidden; background: none; border: none; box-shadow: none; padding: 0; --win-drag: no; }
+.sb { position: absolute; left: 0; top: 0; width: 2240px; height: 1460px; transform-origin: 0 0; font-size: 23px; color: #c8c0ae; }
+.sb button { font: inherit; color: inherit; background: none; border: none; padding: 0; margin: 0; }
+.sb :is(h1, h2, h3, h4, p) { margin: 0; font-weight: normal; letter-spacing: 0; }
+
+.sb-side { position: absolute; left: 0; top: 88px; width: 372px; height: 1290px; padding: 24px 0 0 50px; box-sizing: border-box; border-style: solid; border-width: 0; background: url('../assets/game/gemcut/tabs.webp') 0 -72px / 372px 1450px no-repeat; }
+.sb-kinds { display: flex; gap: 8px; width: 300px; padding: 6px 0 20px; }
+.sb-kinds button { flex: 1; height: 56px; font: 25px var(--head); color: #a89f8a; background: url('../assets/game/gemcut/kind.webp') center / 100% 100%; }
+.sb-kinds button:hover { background-image: url('../assets/game/gemcut/kind-hover.webp'); }
+.sb-kinds button.on { background-image: url('../assets/game/gemcut/kind-on.webp'); color: #f3e2b4; }
+.sb-classes { display: flex; flex-direction: column; gap: 9px; }
+.sb-classes button { display: flex; align-items: center; gap: 18px; width: 300px; height: 70px; padding-left: 20px; font: 25px var(--head); color: #d8c9a0; text-align: left; background: url('../assets/game/gemcut/tab.webp') left / 100% 100% no-repeat; filter: brightness(0.75); }
+.sb-classes button img { width: 34px; height: 34px; object-fit: contain; filter: brightness(1.7); }
+.sb-classes button:hover { filter: brightness(1.1); }
+.sb-classes button.on { filter: brightness(1.45); background-image: url('../assets/game/gemcut/tab-glow.webp'), url('../assets/game/gemcut/tab.webp'); background-size: 100% 100%; }
+.sb-classes button.all { margin-top: 14px; justify-content: center; padding: 0; background-image: url('../assets/game/gemcut/tab-all.webp'); background-size: 100% 100%; }
+
+.sb-main { pointer-events: none; position: absolute; left: 210px; top: 0; width: 1360px; height: 1460px; background: url('../assets/game/gemcut/main.webp') 0 0 no-repeat; }
+.sb-main > * { pointer-events: auto; }
+.sb-paper { position: absolute; left: 169px; top: 139px; width: 1022px; height: 1202px; overflow: hidden auto; background: url('../assets/game/gemcut/paper.webp') center / 100% 100% no-repeat; }
+.sb-title { position: absolute; left: 440px; top: 34px; width: 480px; height: 94px; text-align: center; --win-drag: yes; }
+.sb-title h1 { height: 62px; display: grid; place-items: center; font: 32px var(--head); color: #120b04; }
+.sb-title h2 { height: 30px; display: grid; place-items: center; font: 22px var(--head); color: #c9a764; text-shadow: 0 1px 3px #000; }
+.sb .sb-close { position: absolute; left: 1159px; top: 77px; width: 40px; height: 40px; }
+.sb-search { position: absolute; left: 476px; top: 1354px; width: 410px; height: 60px; }
+.sb-search input { width: 100%; height: 100%; box-sizing: border-box; padding: 0 50px; border: none; outline: none; background: url('../assets/game/icon-search.png') 14px center / 26px auto no-repeat; font: 26px var(--head); color: #e6dcc3; text-align: center; }
+.sb-search input::placeholder { color: #7d7667; }
+.sb .sb-clear { position: absolute; right: 10px; top: 14px; width: 32px; height: 32px; background: url('../assets/game/clear.png') center / contain no-repeat; }
+.sb .sb-clear:hover { background-image: url('../assets/game/clear-hover.png'); }
+
+.sb-tier { position: relative; min-height: 180px; padding: 12px 10px 14px 74px; background: url('../assets/game/gemcut/tier-divider.webp') center bottom / 1000px 40px no-repeat; }
+.sb-mark { position: absolute; left: 4px; top: 14px; }
+.sb-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 10px; }
+.sb .sb-card { position: relative; width: 216px; height: 156px; display: flex; flex-direction: column; align-items: center; background: url('../assets/game/gemcut/card-frame.webp') center / 100% 100% no-repeat, url('../assets/game/gemcut/card.webp') center / 100% 100% no-repeat; }
+.sb-card:hover { filter: brightness(1.3); }
+.sb-card.on { background: url('../assets/game/gemcut/card-on.webp') center 60% / 262px 200px no-repeat; }
+.sb-icon { width: 92px; height: 88px; display: grid; place-items: center; background: url('../assets/game/gemcut/icon.webp') center / 118px no-repeat; }
+.sb-icon img { width: 66px; height: 66px; }
+.sb-card.on .sb-icon, .sb-card:hover .sb-icon { background: url('../assets/game/gemcut/icon-glow.webp') center / 118px no-repeat, url('../assets/game/gemcut/icon.webp') center / 118px no-repeat; }
+.sb-card b { max-width: 206px; font: 22px/1.05 var(--head); color: #e3d6b3; text-align: center; text-shadow: 0 1px 3px #000; }
+.sb-card em { margin-top: 3px; max-width: 206px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; font-style: normal; color: #9b9380; }
+.sb-has { position: absolute; right: 10px; top: 10px; width: 26px; height: 26px; background: url('../assets/game/gemcut/play-hover.webp') center / contain no-repeat; opacity: 0.55; }
+.sb-none { padding: 200px 60px; text-align: center; font: 28px var(--head); }
+.sb-none .btn { display: block; margin: 24px auto; padding: 10px 30px; }
+
+.sb-view { position: absolute; left: 1528px; top: 60px; width: 712px; height: 1340px; display: flex; flex-direction: column; }
+.sb-video { position: relative; flex: none; width: 712px; height: 498px; background: url('../assets/game/gemcut/video.webp') 0 0 / 100% 100% no-repeat; }
+.sb-video h3 { position: absolute; left: 60px; right: 60px; top: 38px; height: 72px; display: grid; place-items: center; font: 32px var(--head); color: #e9d3a0; }
+.sb-screen { position: absolute; left: 32px; top: 115px; width: 631px; height: 356px; display: grid; place-items: center; overflow: hidden; background: #070605; }
+.sb-screen canvas { width: 100%; height: 100%; }
+.sb-screen > * { grid-area: 1 / 1; }
+.sb-screen p { z-index: 1; padding: 0 40px; text-align: center; font: 25px var(--head); color: #a99f89; text-shadow: 0 1px 4px #000; }
+.sb-screen p.low { align-self: end; padding-bottom: 18px; font-size: 21px; }
+.sb-still { height: 100%; }
+.sb-play { z-index: 1; width: 96px; height: 96px; background: url('../assets/game/gemcut/play-hover.webp') center / contain no-repeat; }
+.sb .sb-sound { position: absolute; right: 60px; top: 52px; height: 44px; font: 19px var(--head); color: #8d8370; }
+.sb .sb-sound:hover, .sb-sound.on { color: #d8c08a; }
+
+.sb-tip { position: relative; flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; margin: 0 47px 0 20px; background: rgba(8, 9, 8, 0.96); border: 2px solid #2f3a34; box-shadow: 0 6px 24px #000; overflow: hidden; }
+.sb-art { position: absolute; right: 0; top: 0; width: 640px; opacity: 0.55; }
+.sb-name { position: relative; flex: none; height: 88px; display: flex; align-items: center; gap: 16px; padding-left: 26px; background: url('../assets/game/gemcut/title.webp') 0 0 / 100% 100% no-repeat; }
+.sb-name img { width: 58px; height: 58px; display: block; }
+.sb-name h3 { font: 32px var(--head); color: #7fd9c4; text-shadow: 0 2px 4px #000; }
+.sb-level { position: relative; flex: none; display: flex; align-items: center; gap: 20px; padding: 12px 26px 8px; font: 25px var(--head); color: #e6dcc3; }
+.sb-level > span { width: 110px; }
+.sb-level .slider { flex: 1; }
+.sb-about { position: relative; min-height: 0; overflow: hidden auto; padding: 0 26px 20px; line-height: 1.32; }
+.sb-tags { color: #8e8874; }
+.sb-fact { color: #e6dcc3; }
+.sb-fact span { color: #8e8874; }
+.sb-part { margin-top: 12px; padding-top: 14px; background: url('../assets/game/gemcut/line.webp') center top / 100% 4px no-repeat; }
+.sb-part h4 { font: 26px var(--head); color: #d8c08a; }
+.sb-desc { margin: 8px 0; color: #7fb8a8; }
+.sb-stat { color: #8a8af0; }
+.sb-q { margin-top: 10px; }
+.sb .sb-word { display: inline; color: inherit; text-decoration: underline dotted; text-underline-offset: 4px; text-decoration-color: color-mix(in srgb, currentColor 60%, transparent); }
+.sb .sb-word:hover { color: #fff; }
+.sb-pop { position: absolute; z-index: 5; width: 600px; box-sizing: border-box; max-height: 1000px; overflow: hidden auto; padding: 16px 24px 20px; background: #070706; border: 2px solid #6b5631; box-shadow: 0 8px 30px #000; line-height: 1.32; }
+.sb-pop h4 { padding-bottom: 8px; font: 28px var(--head); color: #e9d3a0; text-align: center; }
+.sb-pop p { white-space: pre-line; }
+.sb-pop p + p { margin-top: 12px; }

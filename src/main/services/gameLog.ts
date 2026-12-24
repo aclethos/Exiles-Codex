@@ -1,7 +1,7 @@
 // Reads the game's log (logs/Client.txt) as it grows: zone changes, level-ups and whispers.
 // Only reads the file the game writes anyway; nothing is sent to the game.
 import { closeSync, createReadStream, existsSync, openSync, readFileSync, readSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { getSettings } from '../settings'
 import type { CharacterInfo, GameState, TradeWhisper } from '../../shared/types'
 import { readJson, writeJson } from '../store'
@@ -30,6 +30,12 @@ export function findLog(): string | null {
     if (existsSync(f)) return f
   }
   return null
+}
+
+/** The game's own folder: where its log is. */
+export function findGame(): string | null {
+  const log = findLog()
+  return log && dirname(dirname(log))
 }
 
 export interface AreaEvent {

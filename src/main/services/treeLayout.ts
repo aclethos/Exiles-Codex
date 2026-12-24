@@ -19,6 +19,8 @@ interface PobNode {
   ascendancyName?: string
   isNotable?: boolean
   isKeystone?: boolean
+  isMultipleChoice?: boolean // of the passives it leads to, only one can be had
+  isMultipleChoiceOption?: boolean
   isJewelSocket?: boolean
   isAttribute?: boolean
   isAscendancyStart?: boolean
@@ -142,6 +144,8 @@ async function build(): Promise<TreeLayout> {
     if (n.nodeOverlay) view.frame = frameKeys(n.nodeOverlay)
     if (n.activeEffectImage) view.fx = n.activeEffectImage.split('/').pop()
     if (n.flavourText) view.flavour = [n.flavourText].flat().join('\n')
+    const opens = (n.stats ?? []).map((s) => /^Can Allocate Passive Skills from the (\w+)'s starting point/i.exec(s)?.[1]).find(Boolean)
+    if (opens) view.start = opens
     if (n.unlockConstraint?.nodes.length) view.needs = n.unlockConstraint.nodes
     if (n.isAttribute && !attributes.length && Array.isArray(n.options))
       attributes = n.options.filter((o) => o.name).map((o) => ({ name: o.name!, stats: o.stats ?? [], icon: iconKey(o.icon) ?? '', needs: o.unlockedBy }))
@@ -170,6 +174,7 @@ async function build(): Promise<TreeLayout> {
       const b = byHash.get(c.id)!
       if (Boolean(a.asc) !== Boolean(b.asc) || (a.asc && b.asc && a.asc !== b.asc)) continue // never link trees
       if (a.kind === 'classStart' && b.kind === 'classStart') continue
+      if (n.isMultipleChoice && a.id !== b.id && t.nodes[c.id]?.isMultipleChoiceOption) b.choice = n.skill
       const edge: TreeEdge = { a: n.skill, b: c.id }
       if (n.connectionArt === 'CharacterPlanned') edge.planned = true
       const pa = pos.get(n.skill)!
