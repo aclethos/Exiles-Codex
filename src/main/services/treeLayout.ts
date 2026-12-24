@@ -41,6 +41,11 @@ interface PobNode {
   unlockConstraint?: { nodes: number[] }
 }
 
+/** Lines the game has (Metadata/PassiveSkillGraph.psg) that Path of Building's data leaves out. */
+const MISSING_LINKS: Record<number, { id: number; orbit: number }[]> = {
+  13511: [{ id: 8782, orbit: 0 }] // a jewel socket to Empowering Infusions
+}
+
 /** Art names as the app's atlas keeps them (F:/poe2-assets/tools/treepack.py made it). */
 const iconKey = (p?: string): string | undefined => p?.split('/passives/').pop()!.replace(/\.dds$/, '')
 function frameKeys(o: NonNullable<PobNode['nodeOverlay']>): [string, string, string] {
@@ -165,7 +170,7 @@ async function build(): Promise<TreeLayout> {
   const seen = new Set<string>()
   for (const n of Object.values(t.nodes)) {
     if (!shown.has(n.skill)) continue
-    for (const c of n.connections ?? []) {
+    for (const c of [...(n.connections ?? []), ...(MISSING_LINKS[n.skill] ?? [])]) {
       if (!shown.has(c.id)) continue
       const key = n.skill < c.id ? `${n.skill}-${c.id}` : `${c.id}-${n.skill}`
       if (seen.has(key)) continue
@@ -179,7 +184,8 @@ async function build(): Promise<TreeLayout> {
       if (n.connectionArt === 'CharacterPlanned') edge.planned = true
       const pa = pos.get(n.skill)!
       const pb = pos.get(c.id)!
-      if (c.orbit) edge.arc = { r: orbitRadii[Math.abs(c.orbit)] ?? 0, sweep: c.orbit > 0 ? 1 : 0 }
+      // The sign says which way it bends. Path of Building draws these the other way round from the game.
+      if (c.orbit) edge.arc = { r: orbitRadii[Math.abs(c.orbit)] ?? 0, sweep: c.orbit > 0 ? 0 : 1 }
       else if (pa.group === pb.group && pa.orbit === pb.orbit && pa.orbit > 0) {
         // Neighbours on the same ring follow the ring, the short way round.
         const d = (((pb.angle - pa.angle) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)

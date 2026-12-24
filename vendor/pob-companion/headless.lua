@@ -305,6 +305,12 @@ function handlers.simulate(req)
       for _, o in ipairs(spec.tree.nodes[id].options or {}) do if o.effectId then offers[o.effectId] = id end end
     end
   end
+  -- a line the game has and PoB's tree data leaves out (see MISSING_LINKS in treeLayout.ts)
+  local socket, infusions = spec.nodes[13511], spec.nodes[8782]
+  if socket and infusions and not isValueInArray(socket.linked, infusions) then
+    table.insert(socket.linked, infusions)
+    table.insert(infusions.linked, socket)
+  end
   local hashes, weaponSets, missing, attributes, picked = {}, {}, 0, {}, {}
   for _, p in ipairs(req.passives or {}) do
     local id = byString[p.id]
