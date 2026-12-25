@@ -10,7 +10,7 @@ import type { VideoAsk, VideoSay } from '../../shared/types'
 
 const game = process.argv.at(-1)!
 const VIDEOS = join(game, 'Art', 'Videos', 'SkillTutorials')
-const RGBA = 5 // BINKSURFACE32RA: bytes in the order a canvas takes them
+const RGBA = 6 // BINKSURFACE32RA: bytes in the order a canvas takes them (5 is the same with red and blue swapped)
 const MAX_WIDTH = 1000 // wider ones are halved: they show smaller than that
 
 type Fn = (...a: unknown[]) => any
