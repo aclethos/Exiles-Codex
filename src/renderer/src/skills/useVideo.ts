@@ -6,7 +6,7 @@ import type { VideoAsk, VideoSay } from '../../../shared/types'
 
 export type VideoState = 'none' | 'loading' | 'playing' | 'paused' | 'error'
 
-/** `volume`: 1 is the game's own volume, more is louder. */
+/** `volume`: 1 is as recorded, more is louder; the overlay's volume in Settings comes on top. */
 export function useVideo(file: string | undefined, volume: number) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const port = useRef<MessagePort | null>(null)
@@ -15,13 +15,15 @@ export function useVideo(file: string | undefined, volume: number) {
   const [ready, setReady] = useState(0) // counts connections: the current video starts again on a new one
   const [state, setState] = useState<VideoState>('none')
   const [error, setError] = useState('')
-  const [level, setLevel] = useState(1) // the game's own volume
+  const [level, setLevel] = useState(1) // the overlay's volume
   const ask = (m: VideoAsk) => port.current?.postMessage(m)
   const fail = (text: string) => (setError(text), setState('error'))
 
   useEffect(() => {
     const s = (sound.current = new VideoSound())
-    void window.poe.ui.soundVolume().then((v) => v.ok && setLevel(v.data))
+    const read = () => void window.poe.settings.get().then((r) => r.ok && setLevel(r.data.soundVolume / 100))
+    read()
+    const offSettings = window.poe.on('settings:changed', read)
     const onPort = (e: MessageEvent) => {
       if (e.source !== window || e.data !== 'skills-video' || !e.ports[0]) return
       port.current?.close()
@@ -49,6 +51,7 @@ export function useVideo(file: string | undefined, volume: number) {
     return () => {
       removeEventListener('message', onPort)
       off()
+      offSettings()
       port.current?.close()
       port.current = null
       s.close()
@@ -69,8 +72,7 @@ export function useVideo(file: string | undefined, volume: number) {
     sound.current?.clear()
     setState((s) => (s === 'error' && !ready ? s : 'none'))
   }, [file, ready])
-  // the power is how the game's player turns its volume setting into loudness
-  useEffect(() => sound.current?.volume(level ** 1.66 * volume), [level, volume])
+  useEffect(() => sound.current?.volume(level * volume), [level, volume])
 
   const hold = (on: boolean) => (ask({ type: 'pause', on }), sound.current?.pause(on))
   // out of sight, it waits

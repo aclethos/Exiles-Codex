@@ -149,7 +149,7 @@ const SLOTS: [SoundSlot, string, string][] = [
   ['soundSettings', 'Options button (gear)', 'click']
 ]
 
-/** Interface sounds: on/off, overall volume, and a sound + volume per action. Saves as you go. */
+/** The overlay's own volume; interface sounds on/off, and a sound + volume per action. Saves as you go. */
 function SoundsSection({ saved, save }: { saved: Settings; save: (p: SettingsPatch) => Promise<void> }) {
   // Slider values live here while dragging and are saved when the drag ends.
   const [overall, setOverall] = useState(saved.soundVolume)
@@ -158,18 +158,14 @@ function SoundsSection({ saved, save }: { saved: Settings; save: (p: SettingsPat
   const off = !saved.uiSounds
 
   return (
-    <Section title="Interface Sounds">
-      <label className="field inline">
-        <input type="checkbox" checked={saved.uiSounds} onChange={(e) => void save({ uiSounds: e.target.checked })} />
-        <span className="stat-label">Play the game's interface sounds</span>
-      </label>
+    <Section title="Sound">
       <div className="field">
-        <span className="stat-label">Overall volume</span>
+        <span className="stat-label">Overlay volume</span>
         <div className="row sound-row" data-silent>
           <Slider
             className="grow"
             value={overall}
-            disabled={off}
+            title="Overlay volume"
             onChange={setOverall}
             onCommit={(v) => {
               void save({ soundVolume: v })
@@ -178,8 +174,12 @@ function SoundsSection({ saved, save }: { saved: Settings; save: (p: SettingsPat
           />
           <span className="mono small sound-pct">{overall}%</span>
         </div>
-        <span className="muted small">On top of the game's master and sound effects volume. Pick each sound by ear; ▶ plays it.</span>
+        <span className="muted small">Everything the overlay plays: interface sounds, Skill Preview videos and filter sounds. The game's volume doesn't change it.</span>
       </div>
+      <label className="field inline">
+        <input type="checkbox" checked={saved.uiSounds} onChange={(e) => void save({ uiSounds: e.target.checked })} />
+        <span className="stat-label">Play the game's interface sounds</span>
+      </label>
       {SLOTS.map(([key, label, group]) => (
         <div key={key} className="field">
           <span className="stat-label">{label}</span>

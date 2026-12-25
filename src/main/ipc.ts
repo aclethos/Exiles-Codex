@@ -20,7 +20,7 @@ import * as importer from './services/buildImport'
 import * as filters from './services/filters'
 import * as ninja from './services/ninja'
 import { castles } from './services/castles'
-import { gameCursor, gameSoundVolume } from './services/gameCursor'
+import { gameCursor } from './services/gameCursor'
 import * as wealth from './services/wealth'
 import * as holdings from './services/holdings'
 import { treeLayout } from './services/treeLayout'
@@ -192,7 +192,6 @@ export function registerIpc(opts: IpcOptions): () => void {
   )
 
   handle('ui:cursor', () => gameCursor())
-  handle('ui:soundVolume', () => gameSoundVolume())
   handle('castles:get', async (league: string, force?: boolean) =>
     castles(league?.trim() || (await ninja.activeLeague(settings.getSettings().league)), force)
   )

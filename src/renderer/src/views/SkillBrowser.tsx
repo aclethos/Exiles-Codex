@@ -23,7 +23,7 @@ const CLASSES: [string, string][] = [
   ['Marauder', 'Axe'], ['Warrior', 'Mace'], ['Duelist', 'Sword'], ['Mercenary', 'Crossbow']
 ]
 const ALL = 'All'
-const LOUDEST = 300 // % of the game's own volume
+const LOUDEST = 300 // % of the volume as recorded
 function useKept<T extends string | number>(key: string, first: T): [T, (v: T) => void] {
   const [v, set] = useState<T>(() => {
     const s = localStorage.getItem(key)
@@ -184,7 +184,7 @@ export default function SkillBrowser() {
               <div className="sb-level sb-quality sb-volume">
                 <span>Volume {volume}%</span>
                 <div>
-                  <Slider value={volume} min={0} max={LOUDEST} step={10} title="Video volume. 100% is the game's own; higher is louder." onChange={loud} />
+                  <Slider value={volume} min={0} max={LOUDEST} step={10} title="Video volume. 100% is as recorded; higher is louder. The overlay's volume in Settings applies on top." onChange={loud} />
                   <div className="sb-marks">{[0, 100, 200, LOUDEST].map((n) => <button key={n} className={n === volume ? 'on' : ''} data-pad-skip="" onClick={() => loud(n)}>{n}</button>)}</div>
                 </div>
                 <button className={`sb-sound ${sound}`} title={sound === 'on' ? 'Turn the video sound off' : 'Turn the video sound on'} onClick={() => setSound(sound === 'on' ? 'off' : 'on')}>

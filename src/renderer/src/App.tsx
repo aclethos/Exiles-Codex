@@ -4,6 +4,7 @@ import BuildsView from './views/BuildsView'
 import FiltersView from './views/FiltersView'
 import EconomyView from './views/EconomyView'
 import WealthView from './views/WealthView'
+import CraftView from './views/CraftView'
 import WarMapView from './views/WarMapView'
 import SettingsView from './views/SettingsView'
 import TreeEditor from './views/TreeEditor'
@@ -23,6 +24,7 @@ import PadIcon from './components/PadIcon'
 const TABS = {
   Play: PlayView,
   Builds: BuildsView,
+  Crafting: CraftView,
   Filters: FiltersView,
   Economy: EconomyView,
   Wealth: WealthView,

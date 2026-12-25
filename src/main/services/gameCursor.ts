@@ -43,15 +43,3 @@ export function gameCursor(): GameCursor {
     found: Boolean(text)
   }
 }
-
-/** The game's sound-effects volume: [SOUND] master_volume2 x sound_effects_volume2 (each 0..100). */
-export function gameSoundVolume(): number {
-  const ini = join(getSettings().gameDocsDir, 'poe2_production_Config.ini')
-  const text = existsSync(ini) ? readFileSync(ini, 'utf8') : ''
-  const pct = (k: string): number => {
-    const v = Number(text.match(new RegExp(`^${k}=(.*)$`, 'm'))?.[1])
-    return Number.isFinite(v) ? Math.min(100, Math.max(0, v)) / 100 : 1
-  }
-  if (/^mute_all=true$/m.test(text)) return 0
-  return pct('master_volume2') * pct('sound_effects_volume2')
-}

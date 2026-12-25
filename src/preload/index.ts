@@ -133,7 +133,7 @@ const api: PoeApi = {
   quick: { start: call('quick:start'), state: call('quick:state'), done: call('quick:done'), cancel: call('quick:cancel'), split: call('quick:split') } as PoeApi['quick'],
   guide: { open: call('guide:open') } as PoeApi['guide'],
   hud: { toggle: call('hud:toggle'), isOpen: call('hud:isOpen') } as PoeApi['hud'],
-  ui: { cursor: call('ui:cursor'), soundVolume: call('ui:soundVolume'), fit: call('ui:fit'), size: call('ui:size'), close: call('ui:close'), clickThrough: call('ui:clickThrough'), release: call('ui:release'), window: call('ui:window'), drag: call('ui:drag') } as PoeApi['ui'],
+  ui: { cursor: call('ui:cursor'), fit: call('ui:fit'), size: call('ui:size'), close: call('ui:close'), clickThrough: call('ui:clickThrough'), release: call('ui:release'), window: call('ui:window'), drag: call('ui:drag') } as PoeApi['ui'],
   pad: { input: call('pad:input'), back: call('pad:back'), capture: call('pad:capture'), closeWindow: call('pad:closeWindow'), status: call('pad:status') } as PoeApi['pad'],
   stash: {
     layout: call('stash:layout'),

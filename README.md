@@ -21,7 +21,7 @@ Installed copies are offered the new release when they start, and can also find 
 
 ## License
 
-MIT, see [LICENSE](LICENSE). Path of Exile 2 art and sounds are © Grinding Gear Games; the Fontin fonts are © Jos Buivenga and Quikhand is © JoTaylor, and neither they nor the art are covered by the MIT license; this is a fan-made tool, not affiliated with or endorsed by GGG. Path of Building (vendor/pob-poe2) is MIT-licensed by its authors.
+MIT, see [LICENSE](LICENSE). The crafting data in `src/renderer/src/craft/data.json` comes from poe2db.tw and is CC BY-NC-SA 3.0 instead ([credits](src/renderer/src/craft/CREDITS.md)). Path of Exile 2 art and sounds are © Grinding Gear Games; the Fontin fonts are © Jos Buivenga and Quikhand is © JoTaylor, and neither they nor the art are covered by the MIT license; this is a fan-made tool, not affiliated with or endorsed by GGG. Path of Building (vendor/pob-poe2) is MIT-licensed by its authors.
 
 
 ## Why an overlay and not an addon
@@ -75,6 +75,7 @@ Every overwrite or delete first copies the old file to `%APPDATA%\exiles-codex\b
 | Build import: Mobalytics links | Working: one .build per stage, from Mobalytics' public build API (the one its Download button uses; approach credited to PoB Redux) |
 | Passive tree editor | Working: Builds → open a build → **Passive tree**. Drawn with the game's own art. Pan, zoom, search, click to allocate (shortest path) or refund, weapon set points, attribute choices, jewels in sockets, extra starting points (Pathfinder's Path of the Sorceress and Warrior, Split Personality), ascendancy switcher, Save/Revert/Undo. Layout and stat text from Path of Building PoE2's tree data (MIT) |
 | Skill Preview (Builds tab): every skill and spirit gem in a window like the game's Gemcutting, with tooltips at gem levels 1–20 and 0–20% quality, clickable keywords, and the game's own preview videos | Working. The videos play from the player's own Path of Exile 2 folder with the game's own video player file; nothing is copied. Many lasting buffs have no video in the game |
+| Crafting: paste an item or build one, pick the modifiers you want, and see the odds and cost of each orb, omen and essence; look up modifiers, tiers and weights; practise on a copy | Working. Weights are community estimates from poe2db.tw, checked against simulated crafts. Not included: desecration, Forgemarks, Bloodmarks, tablets, Homogenising and Catalysing Exaltation omens |
 | Filters: list, active filter, raw editor, block outline, save with backup | Working |
 | Filters: reload in game | **Stub**: the game reloads only when you re-select the filter. Next step is checking whether PoE2 accepts a reload chat command |
 | Filters: rule editor laid out as the game's logbook, with drag-and-drop tiers, loot preview, sound previews, folders, NeverSink download | Working |

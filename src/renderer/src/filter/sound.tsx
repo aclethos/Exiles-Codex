@@ -1,6 +1,7 @@
 // Sound previews for the filter editor. Custom sound files are played for real; the game's
 // built-in alert sounds (1-16) live inside its packed data files, so they get a stand-in chime.
 import { createContext, useContext, useState } from 'react'
+import { overlayVolume } from '../uiSound'
 
 /** Audio files found in the filter folder, shared by every rule card. */
 export const SoundsCtx = createContext<string[]>([])
@@ -11,7 +12,7 @@ let playing: HTMLAudioElement | null = null
 const cache = new Map<string, string>()
 
 // Filter volumes run 0-300; the game treats roughly 100 as normal loudness.
-const gainOf = (vol: number) => Math.max(0, Math.min(1, vol / 300))
+const gainOf = (vol: number) => Math.max(0, Math.min(1, vol / 300)) * overlayVolume()
 
 /** A short two-note chime, pitched by sound number, so different numbers sound different. */
 export function playStandIn(n: number, vol: number) {

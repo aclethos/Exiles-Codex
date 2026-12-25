@@ -1,5 +1,6 @@
 // The game's own interface sounds (decoded from its FMOD UI banks), played on clicks and window opens.
-// Which sound plays where is picked in Settings; volume follows the game's master x effects volume.
+// Which sound plays where, and how loud the overlay is, are picked in Settings. The game's own volume
+// has no say in it.
 import type { Settings, SoundSlot } from '../../shared/types'
 
 const urls = import.meta.glob('./assets/game/sounds/*.wav', { eager: true, query: '?url', import: 'default' }) as Record<string, string>
@@ -9,7 +10,6 @@ export const SOUNDS = Object.keys(urls)
 
 type Slot = SoundSlot
 let settings: Pick<Settings, 'uiSounds' | 'soundVolume' | 'soundLevels' | Slot> | null = null
-let volume = 1
 let ctx: AudioContext | null = null
 const buffers = new Map<string, Promise<AudioBuffer | null>>()
 
@@ -25,9 +25,12 @@ function buffer(id: string): Promise<AudioBuffer | null> {
   return b
 }
 
-/** Play a sound by id at a level (0..100, on top of the game's volume and the overall setting). */
-export async function playSound(id: string, level = 100, overall = settings?.soundVolume ?? 100): Promise<void> {
-  const gainValue = volume * (overall / 100) * (level / 100)
+/** The overlay's volume from Settings, 0..1. */
+export const overlayVolume = (): number => (settings?.soundVolume ?? 100) / 100
+
+/** Play a sound by id at a level (0..100, on top of the overlay's volume). */
+export async function playSound(id: string, level = 100, overall = overlayVolume() * 100): Promise<void> {
+  const gainValue = (overall / 100) * (level / 100)
   if (!id || gainValue <= 0) return
   const b = await buffer(id)
   if (!b || !ctx) return
@@ -68,9 +71,8 @@ const bookKind = (el: Element): 'tab' | 'part' | 'click' | null =>
   el.classList.contains('win-close') || !el.closest('.book') ? null : el.classList.contains('fx-tab') ? 'tab' : el.classList.contains('fx-part') ? 'part' : 'click'
 
 async function refresh(): Promise<void> {
-  const [s, v] = await Promise.all([window.poe.settings.get(), window.poe.ui.soundVolume()])
+  const s = await window.poe.settings.get()
   if (s.ok) settings = s.data
-  if (v.ok) volume = v.data
   // warm the cache so the first click isn't late
   if (settings) for (const k of ['soundOpen', 'soundClose', 'soundTab', 'soundClick', 'soundSettings'] as Slot[]) if (settings[k]) void buffer(settings[k])
 }
@@ -84,7 +86,6 @@ export function useUiSounds(opts: { openSound: boolean; book?: boolean; gems?: b
     if (opts.openSound) opts.book ? playBook('open') : opts.gems ? playBook('gemOpen') : play('soundOpen')
   })
   window.poe.on('settings:changed', () => void refresh())
-  window.poe.on('filters:changed', () => void refresh()) // the game rewrote its config (volume)
   if (!opts.openSound) {
     window.poe.on('filters:closed', () => playBook('close'))
     window.poe.on('skills:closed', () => playBook('gemClose'))

@@ -398,7 +398,7 @@ export interface Settings {
   soundTab: string
   soundClick: string
   soundSettings: string // the gear (the game's Options button)
-  soundVolume: number // 0..100, on top of the game's own volume
+  soundVolume: number // 0..100: everything the overlay plays, apart from the game's own volume
   soundLevels: Partial<Record<SoundSlot, number>> // 0..100 per sound
   gamepad: boolean // drive the companion with an Xbox controller
   gamepadGuide: boolean // the Guide (home) button opens and closes the companion
@@ -914,8 +914,6 @@ export interface PoeApi {
   ui: {
     /** The game's mouse cursor setting. */
     cursor(): Promise<Result<GameCursor>>
-    /** The game's sound-effects volume (master x effects), 0..1. */
-    soundVolume(): Promise<Result<number>>
     fit(height: number): Promise<Result<void>>
     /** Resize from the window's own grip (transparent windows have no resizable border). */
     size(width: number, height: number): Promise<Result<void>>
