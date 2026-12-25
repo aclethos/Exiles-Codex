@@ -59,7 +59,11 @@
 .sb-screen p.low { align-self: end; padding-bottom: 18px; font-size: 21px; }
 .sb-still { height: 100%; }
 .sb-play { z-index: 1; width: 96px; height: 96px; background: url('../assets/game/gemcut/play-hover.webp') center / contain no-repeat; }
-.sb .sb-sound { position: absolute; right: 60px; top: 52px; height: 44px; font: 19px var(--head); color: #8d8370; }
+/* lies over the bottom of the video, and shows only while the pointer is on it */
+.sb-view .sb-level.sb-volume { position: absolute; left: 32px; top: 379px; width: 631px; height: 92px; padding: 26px 20px 0 24px; background: linear-gradient(transparent, rgba(5, 5, 4, 0.88) 45%); text-shadow: 0 1px 4px #000; opacity: 0; transition: opacity 0.35s; }
+.sb-view .sb-video:hover .sb-volume, .sb-view .sb-volume:has(input:active) { opacity: 1; transition-duration: 0.12s; }
+.sb-volume > span { width: 176px; white-space: nowrap; }
+.sb .sb-sound { flex: none; width: 92px; height: 32px; font: 19px var(--head); color: #8d8370; text-align: right; }
 .sb .sb-sound:hover, .sb-sound.on { color: #d8c08a; }
 
 .sb-tip { position: relative; flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; margin: 0 47px 0 20px; background: rgba(8, 9, 8, 0.96); border: 2px solid #2f3a34; box-shadow: 0 6px 24px #000; overflow: hidden; }

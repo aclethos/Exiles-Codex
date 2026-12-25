@@ -11,11 +11,10 @@ import type { VideoAsk, VideoSay } from '../../shared/types'
 const game = process.argv.at(-1)!
 const VIDEOS = join(game, 'Art', 'Videos', 'SkillTutorials')
 const RGBA = 5 // BINKSURFACE32RA: bytes in the order a canvas takes them
-const FULL = 32768 // volume 1.0
 const MAX_WIDTH = 1000 // wider ones are halved: they show smaller than that
 
 type Fn = (...a: unknown[]) => any
-let bink: Record<'open' | 'error' | 'doFrame' | 'copy' | 'next' | 'wait' | 'close' | 'pause' | 'volume' | 'track', Fn> & { header: (p: unknown) => number[] }
+let bink: Record<'open' | 'error' | 'doFrame' | 'copy' | 'next' | 'wait' | 'close' | 'pause' | 'openTrack' | 'closeTrack' | 'trackSize' | 'trackData', Fn> & { header: (p: unknown) => number[]; soundOf: (t: unknown) => number[] }
 
 function load(): void {
   if (bink) return
@@ -33,25 +32,29 @@ function load(): void {
     wait: lib.func('int32_t BinkWait(void* b)'),
     close: lib.func('void BinkClose(void* b)'),
     pause: lib.func('int32_t BinkPause(void* b, int32_t on)'),
-    volume: lib.func('void BinkSetVolume(void* b, uint32_t track, int32_t volume)'),
-    track: lib.func('uint32_t BinkGetTrackID(void* b, uint32_t index)'),
-    header: (p) => koffi.decode(p, koffi.array('uint32_t', 7, 'Array'))
+    // No sound system is set, so Bink plays none itself (it can't go above the recorded volume): the
+    // raw sound goes to the window, which plays it (renderer/skills/videoSound.ts).
+    openTrack: lib.func('void* BinkOpenTrack(void* b, uint32_t index)'),
+    closeTrack: lib.func('void BinkCloseTrack(void* t)'),
+    trackSize: lib.func('uint32_t BinkGetTrackMaxSize(void* b, uint32_t index)'),
+    trackData: lib.func('uint32_t BinkGetTrackData(void* t, _Out_ uint8_t* dest)'),
+    header: (p) => koffi.decode(p, koffi.array('uint32_t', 7, 'Array')),
+    soundOf: (t) => koffi.decode(t, koffi.array('uint32_t', 2, 'Array'))
   }
-  // sound through Windows; without a sound device the videos play silent
-  lib.func('int32_t BinkSetSoundSystem(void* open, uintptr_t param)')(lib.symbol('BinkOpenDirectSound', 'void*'), 0)
 }
 
 let port: Electron.MessagePortMain | null = null
 const say = (m: VideoSay): void => port?.postMessage(m)
-let playing: { b: unknown; w: number; h: number; buf: Uint8Array; id: number } | null = null
+interface Track { t: unknown; rate: number; channels: number; buf: Uint8Array; sent: number } // sent: seconds, since the start
+let playing: { b: unknown; w: number; h: number; fps: number; buf: Uint8Array; track: Track | null; id: number } | null = null
 let paused = false
-let volume = 1
 let waiting = 0 // frames the window hasn't drawn yet
 let timer: NodeJS.Timeout | null = null
 
 function stop(): void {
   if (timer) clearTimeout(timer)
   timer = null
+  if (playing?.track) bink.closeTrack(playing.track.t)
   if (playing) bink.close(playing.b)
   playing = null
   waiting = 0
@@ -73,7 +76,9 @@ function step(): void {
   if (!p || paused) return
   // Bink keeps the time (with the sound, when there is some); it goes back to the start by itself
   if (waiting < 3 && !bink.wait(p.b)) {
+    const at = bink.header(p.b)[3] // the frame's number, from 1
     bink.doFrame(p.b)
+    if (p.track) sound(p.track, p.id, (at - 1) / p.fps)
     bink.copy(p.b, p.buf, p.w * 4, p.h, 0, 0, RGBA)
     bink.next(p.b)
     const half = p.w > MAX_WIDTH
@@ -81,6 +86,15 @@ function step(): void {
     say({ type: 'frame', id: p.id, w: half ? p.w >> 1 : p.w, h: half ? p.h >> 1 : p.h, data: half ? halved(p.buf, p.w, p.h) : p.buf })
   }
   timer = setTimeout(step, 2)
+}
+
+/** The sound that came with the frame just read. The first frame brings most of a second in advance. */
+function sound(t: Track, id: number, now: number): void {
+  if (now === 0) t.sent = 0
+  const n: number = bink.trackData(t.t, t.buf)
+  if (!n) return
+  say({ type: 'sound', id, rate: t.rate, channels: t.channels, ahead: t.sent - now, data: t.buf.slice(0, n) })
+  t.sent += n / 2 / t.channels / t.rate
 }
 
 function play(id: number, file: string): void {
@@ -91,28 +105,23 @@ function play(id: number, file: string): void {
   if (!existsSync(path)) throw new Error("This skill's video is not in the game's folder")
   const b = bink.open(path, 0)
   if (!b) throw new Error(`The video could not be opened: ${bink.error() || 'unknown format'}`)
-  const [w, h] = bink.header(b)
-  playing = { b, w, h, buf: new Uint8Array(w * h * 4), id }
-  setVolume()
+  const [w, h, , , , rate, per] = bink.header(b)
+  const t = bink.openTrack(b, 0) // none: a video without sound
+  const [hz, channels] = t ? bink.soundOf(t) : [0, 0]
+  playing = { b, w, h, fps: rate / per, buf: new Uint8Array(w * h * 4), track: t ? { t, rate: hz, channels, buf: new Uint8Array(bink.trackSize(b, 0)), sent: 0 } : null, id }
   paused = false
   step()
-}
-
-function setVolume(): void {
-  if (playing) bink.volume(playing.b, bink.track(playing.b, 0), Math.round(volume * FULL))
 }
 
 function heard(m: VideoAsk): void {
   if (m.type === 'drawn') waiting = Math.max(0, waiting - 1)
   else if (m.type === 'stop') stop()
-  else if (m.type === 'volume') ((volume = Math.max(0, Math.min(1, m.volume))), setVolume())
   else if (m.type === 'pause') {
     paused = m.on
     if (playing) bink.pause(playing.b, m.on ? 1 : 0)
     if (!m.on && !timer) step()
   } else if (m.type === 'play') {
     try {
-      volume = Math.max(0, Math.min(1, m.volume))
       play(m.id, m.file)
     } catch (e) {
       stop()

@@ -23,6 +23,7 @@ const CLASSES: [string, string][] = [
   ['Marauder', 'Axe'], ['Warrior', 'Mace'], ['Duelist', 'Sword'], ['Mercenary', 'Crossbow']
 ]
 const ALL = 'All'
+const LOUDEST = 300 // % of the game's own volume
 function useKept<T extends string | number>(key: string, first: T): [T, (v: T) => void] {
   const [v, set] = useState<T>(() => {
     const s = localStorage.getItem(key)
@@ -41,11 +42,12 @@ export default function SkillBrowser() {
   const [level, setLevel] = useKept<number>('skills.level', 20)
   const [quality, setQuality] = useKept<number>('skills.quality', 20)
   const [sound, setSound] = useKept<string>('skills.sound', 'on')
+  const [volume, setVolume] = useKept<number>('skills.volume', 100)
   const [query, setQuery] = useState('')
   const [picked, setPicked] = useState<BookSkill | null>(null)
   const [words, setWords] = useState<Word[]>([])
   const [fit, setFit] = useState({ k: 1, x: 0, y: 0 })
-  const video = useVideo(picked?.video, sound === 'on')
+  const video = useVideo(picked?.video, sound === 'on' ? volume / 100 : 0)
   const list = useRef<HTMLDivElement>(null)
   const about = useRef<HTMLDivElement>(null)
 
@@ -77,6 +79,12 @@ export default function SkillBrowser() {
     about.current?.scrollTo(0, 0)
     setWords([])
   }, [picked])
+
+  /** Moving the volume also turns the sound back on. */
+  const loud = (v: number) => {
+    setVolume(v)
+    if (sound !== 'on') setSound('on')
+  }
 
   /** Opens a keyword's explanation beside it; `from` is the box it was pressed in (0: the tooltip). */
   const open = (from: number) => (id: string, e: MouseEvent<HTMLElement>) => {
@@ -173,9 +181,16 @@ export default function SkillBrowser() {
               {picked?.video && video.state === 'error' && <p>{video.error}</p>}
             </div>
             {picked?.video && (
-              <button className={`sb-sound ${sound}`} title={sound === 'on' ? 'Turn the video sound off' : 'Turn the video sound on'} onClick={() => setSound(sound === 'on' ? 'off' : 'on')}>
-                Sound {sound}
-              </button>
+              <div className="sb-level sb-quality sb-volume">
+                <span>Volume {volume}%</span>
+                <div>
+                  <Slider value={volume} min={0} max={LOUDEST} step={10} title="Video volume. 100% is the game's own; higher is louder." onChange={loud} />
+                  <div className="sb-marks">{[0, 100, 200, LOUDEST].map((n) => <button key={n} className={n === volume ? 'on' : ''} data-pad-skip="" onClick={() => loud(n)}>{n}</button>)}</div>
+                </div>
+                <button className={`sb-sound ${sound}`} title={sound === 'on' ? 'Turn the video sound off' : 'Turn the video sound on'} onClick={() => setSound(sound === 'on' ? 'off' : 'on')}>
+                  Sound {sound}
+                </button>
+              </div>
             )}
           </div>
 

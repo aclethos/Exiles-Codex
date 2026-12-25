@@ -712,8 +712,11 @@ export interface SkillBook {
   skills: BookSkill[]
 }
 /** Between the skill browser and its video process. */
-export type VideoAsk = { type: 'play'; id: number; file: string; volume: number } | { type: 'pause'; on: boolean } | { type: 'volume'; volume: number } | { type: 'drawn' } | { type: 'stop' }
-export type VideoSay = { type: 'frame'; id: number; w: number; h: number; data: Uint8Array } | { type: 'error'; id: number; text: string }
+export type VideoAsk = { type: 'play'; id: number; file: string } | { type: 'pause'; on: boolean } | { type: 'drawn' } | { type: 'stop' }
+export type VideoSay = { type: 'frame'; id: number; w: number; h: number; data: Uint8Array }
+  /** 16-bit sound; `ahead`: seconds until its moment in the picture */
+  | { type: 'sound'; id: number; rate: number; channels: number; ahead: number; data: Uint8Array }
+  | { type: 'error'; id: number; text: string }
 
 export type PoeEvent =
   | 'skills:videoEnded'
