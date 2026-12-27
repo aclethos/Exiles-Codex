@@ -6,16 +6,25 @@ An all-in-one overlay for Path of Exile 2: build planner with passive tree and D
 
 ## Install
 
-Download **ExilesCodex-Setup-x.y.z.exe** from [Releases](https://github.com/aclethos/Exiles-Codex/releases/latest) and run it. The installer isn't code-signed, so Windows SmartScreen may warn about an unknown publisher: choose *More info → Run anyway*.
+**Windows:** download **ExilesCodex-Setup-x.y.z.exe** from [Releases](https://github.com/aclethos/Exiles-Codex/releases/latest) and run it. The installer isn't code-signed, so Windows SmartScreen may warn about an unknown publisher: choose *More info → Run anyway*.
+
+**Linux:** download **ExilesCodex-x.y.z-x86_64.AppImage** from the same page, make it executable (file manager: Properties → Permissions, or `chmod +x`) and start it. It finds the game in your Steam libraries, including Proton's Documents folder. Good to know:
+
+- It runs through XWayland, like the game does under Proton. The hotkey works while the game or another X11 program is in front. For everywhere else on KDE: System Settings → Legacy X11 App Support.
+- Skill Preview videos play through the Proton that Steam installed. The first one takes about ten seconds to start.
+- If Steam also opens on the Guide button, turn that off in Steam under Settings → Controller, or pick another button in Settings → Keybinds.
 
 After that the app updates itself: **Settings → Updates → Check for updates → Update** downloads the new version, installs it and restarts.
 
 ## Publishing a new version
 
-1. Raise `version` in package.json (for example 0.1.0 → 0.2.0).
-2. `npm run dist` builds `dist/ExilesCodex-Setup-<version>.exe`, its `.blockmap` and `latest.yml`.
-3. Commit, push, then attach all three files to a new release tagged `v<version>`:
-   `gh release create v<version> dist/ExilesCodex-Setup-<version>.exe dist/ExilesCodex-Setup-<version>.exe.blockmap dist/latest.yml`
+The Windows version lives on the `main` branch and the Linux version on `linux`. Both go on one release page.
+
+1. Make the change on `main`, merge `main` into `linux`, and give both the same `version` in package.json.
+2. Push both, then on GitHub: *Actions → Release → Run workflow*. It builds the installer from `main` and the AppImage from `linux` and puts them on one draft release (`.github/workflows/release.yml`).
+3. Look the draft over under Releases and press *Publish*.
+
+By hand: `npm run dist` on Windows and `npm run dist:linux` on Linux, then attach everything both leave in `dist/` (the `.exe`, its `.blockmap`, `latest.yml`, the `.AppImage` and `latest-linux.yml`) to one release tagged `v<version>`.
 
 Installed copies are offered the new release when they start, and can also find it under Settings → Updates.
 
@@ -36,6 +45,7 @@ node node_modules\electron\install.js   # only if npm skipped Electron's downloa
 npm run dev      # hot-reloading dev mode
 npm run build    # production build into out/
 npm start        # run the production build
+npm run dev:linux  # dev mode on Linux
 ```
 
 Toggle the overlay with **Ctrl+Shift+Space** (change this, the app's other keys and every controller button in Settings → Keybinds). Right-click the tray icon (a gold diamond) to quit.
@@ -48,6 +58,7 @@ src/main/            Electron main process (Node)
   ipc.ts             IPC handlers, price-check copy watcher, file watchers
   settings.ts        settings (no login details are stored)
   crashLog.ts        crash log in the data folder (local only, never sent)
+  linux/             the Linux side: X11 windows and clipboard, controller (SDL), Steam folders, videos (Proton)
   services/
     builds.ts        .build read/write/watch (BuildPlanner folder, minified JSON)
     buildImport.ts   URL / pasted-JSON / Downloads import
