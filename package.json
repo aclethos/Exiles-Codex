@@ -6,13 +6,16 @@
   "author": "Exile's Codex",
   "license": "MIT",
   "main": "out/main/index.js",
+  "desktopName": "ExilesCodex.desktop",
   "scripts": {
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "dist": "electron-vite build && electron-builder --win nsis",
-    "release": "electron-vite build && electron-builder --win nsis --publish always"
+    "release": "electron-vite build && electron-builder --win nsis --publish always",
+    "dev:linux": "electron-vite dev -- --ozone-platform=x11",
+    "dist:linux": "electron-vite build && electron-builder --linux AppImage"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
@@ -44,7 +47,8 @@
       "out/**",
       "package.json",
       "!**/*.map",
-      "vendor/**"
+      "vendor/pob-companion/**",
+      "vendor/pob-poe2/**"
     ],
     "asar": false,
     "win": {
@@ -61,6 +65,24 @@
       "createStartMenuShortcut": true,
       "shortcutName": "Exile's Codex",
       "artifactName": "ExilesCodex-Setup-${version}.${ext}"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "icon": "build/icon.png",
+      "category": "Game",
+      "synopsis": "Overlay for Path of Exile 2",
+      "executableArgs": [
+        "--ozone-platform=x11"
+      ],
+      "files": [
+        "vendor/linux/**",
+        "!vendor/linux/src/**",
+        "!vendor/linux/build.sh"
+      ],
+      "artifactName": "ExilesCodex-${version}-x86_64.${ext}",
+      "syncDesktopName": true
     },
     "publish": [
       {

@@ -9,7 +9,9 @@
 
 import { clipboard } from 'electron'
 import { existsSync, readFileSync, statSync } from 'node:fs'
+import * as x11 from './linux/x11'
 
+const LINUX = process.platform === 'linux'
 type Fn = (...a: unknown[]) => unknown
 let u: { fg: Fn; title: Fn; key: Fn; seq: Fn } | null = null
 
@@ -41,6 +43,7 @@ export async function copiedText(): Promise<string> {
 /** Is the game the window in front? (by its window title) */
 export function gameInFront(): boolean {
   if (FAKE) return true
+  if (LINUX) return x11.isGame(x11.activeWindow())
   const a = load()
   if (!a) return false
   const h = a.fg()
@@ -50,9 +53,10 @@ export function gameInFront(): boolean {
   return /^Path of Exile/i.test(String.fromCharCode(...buf.subarray(0, n)))
 }
 
-/** Windows' clipboard change counter: changes on every copy, without reading the clipboard. -1 if unavailable. */
+/** The system's clipboard change counter: changes on every copy, without reading the clipboard. -1 if unavailable. */
 export function clipboardSeq(): number {
   if (FAKE) return existsSync(FAKE) ? Math.round(statSync(FAKE).mtimeMs) : 0
+  if (LINUX) return x11.copyCount()
   const a = load()
   return a ? (a.seq() as number) : -1
 }
@@ -75,6 +79,11 @@ export async function copyHoveredItem(): Promise<boolean> {
   if (process.env['POE_COMPANION_FAKEPAD']) {
     askedAt = Date.now()
     return true
+  }
+  if (LINUX) {
+    if (!gameInFront()) return false
+    askedAt = Date.now()
+    return x11.pressCopy()
   }
   const a = load()
   if (!a || !gameInFront()) return false

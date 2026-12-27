@@ -1,8 +1,9 @@
 // The skill browser: the game's Gemcutting window, with every skill in it. One window, opened from
 // the Builds tab; its videos play through a worker process that lives as long as the window.
-import { BrowserWindow, MessageChannelMain, screen, utilityProcess, type UtilityProcess } from 'electron'
+import { app, BrowserWindow, MessageChannelMain, screen, utilityProcess, type UtilityProcess } from 'electron'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { dataPath } from '../store'
 import { keepOverGame, overGameOptions } from '../overGame'
 import { findGame } from '../services/gameLog'
 
@@ -23,7 +24,7 @@ export function connectVideo(w: BrowserWindow | null): void {
   const game = findGame()
   if (!game || !existsSync(join(game, 'Art', 'Videos', 'SkillTutorials')))
     throw new Error("The game's skill videos were not found on this PC. If Path of Exile 2 is installed, set the path to its Client.txt in Settings.")
-  const p = utilityProcess.fork(join(__dirname, 'skillVideo.js'), [game], { serviceName: 'Skill videos', stdio: 'ignore' })
+  const p = utilityProcess.fork(join(__dirname, 'skillVideo.js'), [game, ...(process.platform === 'linux' ? [join(app.getAppPath(), 'vendor'), dataPath('wine')] : [])], { serviceName: 'Skill videos', stdio: 'ignore' })
   worker = p
   const { port1, port2 } = new MessageChannelMain()
   p.postMessage(null, [port1])

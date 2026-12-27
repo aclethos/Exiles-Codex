@@ -2,6 +2,7 @@
 // Only reads the file the game writes anyway; nothing is sent to the game.
 import { closeSync, createReadStream, existsSync, openSync, readFileSync, readSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { steamLibraries } from '../linux/steam'
 import { getSettings } from '../settings'
 import type { CharacterInfo, GameState, TradeWhisper } from '../../shared/types'
 import { readJson, writeJson } from '../store'
@@ -14,6 +15,15 @@ const POLL_MS = 700
 export function findLog(): string | null {
   const set = getSettings().logPath.trim()
   if (set) return existsSync(set) ? set : null
+  const roots: string[] = process.platform === 'linux' ? steamLibraries().map((l) => join(l, 'steamapps', 'common', GAME)) : windowsRoots()
+  for (const r of roots) {
+    const f = join(r, 'logs', 'Client.txt')
+    if (existsSync(f)) return f
+  }
+  return null
+}
+
+function windowsRoots(): string[] {
   const roots: string[] = []
   const steam = ['C:\\Program Files (x86)\\Steam', 'C:\\Program Files\\Steam']
   for (const s of steam) {
@@ -25,11 +35,7 @@ export function findLog(): string | null {
   }
   for (const d of 'CDEFGHIJ') roots.push(`${d}:\\SteamLibrary\\steamapps\\common\\${GAME}`)
   roots.push('C:\\Program Files (x86)\\Grinding Gear Games\\' + GAME, 'C:\\Program Files\\Grinding Gear Games\\' + GAME)
-  for (const r of roots) {
-    const f = join(r, 'logs', 'Client.txt')
-    if (existsSync(f)) return f
-  }
-  return null
+  return roots
 }
 
 /** The game's own folder: where its log is. */

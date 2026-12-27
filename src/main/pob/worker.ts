@@ -17,7 +17,8 @@ function start(): void {
   const koffi = require('koffi')
   process.chdir(root) // PoB loads its files relative to its own folder
   mkdirSync(userPath, { recursive: true })
-  const lib = koffi.load(join(root, 'lua51.dll'))
+  const linux = process.platform === 'linux' // its libraries: vendor/linux
+  const lib = linux ? koffi.load(join(vendor, 'linux', 'lua51.so'), { global: true }) : koffi.load(join(root, 'lua51.dll')) // global: lua-utf8 looks for it there
   const f = {
     newstate: lib.func('void* luaL_newstate()'),
     openlibs: lib.func('void luaL_openlibs(void* L)'),
@@ -39,7 +40,7 @@ function start(): void {
     }
   }
   const up = userPath.replace(/\\/g, '/').replace(/\/?$/, '/')
-  run(`package.path = "lua/?.lua;lua/?/init.lua;" .. package.path\npackage.cpath = "./?.dll"\nUSER_PATH = ${JSON.stringify(up)}`, '=setup')
+  run(`package.path = "lua/?.lua;lua/?/init.lua;" .. package.path\npackage.cpath = "${linux ? '../linux/?.so' : './?.dll'}"\nUSER_PATH = ${JSON.stringify(up)}`, '=setup')
   run(readFileSync(join(vendor, 'pob-companion', 'headless.lua'), 'utf8'), '=headless')
   lua = { L, ...f }
 }

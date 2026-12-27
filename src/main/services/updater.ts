@@ -1,12 +1,12 @@
 // Updates from the project's GitHub Releases. Checking asks GitHub's API for the latest release.
-// Installing uses electron-updater, which only the installed (NSIS) copy can do; the portable .exe
+// Installing uses electron-updater, which only the installed (NSIS) copy and the Linux AppImage can do; the portable .exe
 // and a dev run get a link to the release page instead.
 import { app, shell } from 'electron'
 import { autoUpdater } from 'electron-updater'
 import { GITHUB_OWNER, GITHUB_REPO, USER_AGENT } from '../../shared/brand'
 import type { UpdateStatus } from '../../shared/types'
 
-const kind = (): UpdateStatus['kind'] => (!app.isPackaged ? 'dev' : process.env['PORTABLE_EXECUTABLE_FILE'] ? 'portable' : 'installed')
+const kind = (): UpdateStatus['kind'] => (!app.isPackaged ? 'dev' : process.env['PORTABLE_EXECUTABLE_FILE'] || (process.platform === 'linux' && !process.env['APPIMAGE']) ? 'portable' : 'installed')
 let status: UpdateStatus = { state: 'idle', current: app.getVersion(), kind: kind() }
 let listener: (s: UpdateStatus) => void = () => {}
 const set = (s: Partial<UpdateStatus>) => {

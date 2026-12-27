@@ -3,7 +3,7 @@
 // over the game with them. Clicking the game puts them away; opening the overlay brings them back.
 // With no game on screen, or while another program is in front, they are ordinary windows.
 import { BrowserWindow } from 'electron'
-import { frontWindow, gameOnScreen, putBehindFront, takingFocus } from './gameFocus'
+import { frontWindow, gameOnScreen, keepAboveGame, putBehindFront, takingFocus } from './gameFocus'
 import { getSettings } from './settings'
 
 const mine = new Set<BrowserWindow>()
@@ -18,6 +18,7 @@ function float(w: BrowserWindow): void {
   if (on === over.has(w)) return
   on ? over.add(w) : over.delete(w)
   w.setSkipTaskbar(on)
+  keepAboveGame(w)
   if (on) w.setAlwaysOnTop(true, 'screen-saver')
   else w.setAlwaysOnTop(false)
 }

@@ -6,6 +6,7 @@
 import { padBindsOf } from '../shared/binds'
 import { app, BrowserWindow, globalShortcut, Menu, nativeImage, screen, Tray } from 'electron'
 import { join } from 'node:path'
+import { spawn } from 'node:child_process'
 import { existsSync, renameSync } from 'node:fs'
 import { registerIpc } from './ipc'
 import { getSettings } from './settings'
@@ -15,7 +16,7 @@ import { setPadMode, startGamepad, stopGamepad } from './gamepad'
 import { stopPob } from './pob/engine'
 import { openSkills, stopSkills } from './skills/window'
 import { releaseGameBar, syncGameBar } from './gameBar'
-import { giveBackFocus, startFocusWatch, stopFocusWatch, takeFocus, takingFocus, weAreInFront } from './gameFocus'
+import { giveBackFocus, keepAboveGame, startFocusWatch, stopFocusWatch, takeFocus, takingFocus, weAreInFront } from './gameFocus'
 import { bringBack, keepOverGame, onLeave, overGameOptions } from './overGame'
 import { setDraft } from './services/dpsSim'
 import { APP_NAME } from '../shared/brand'
@@ -55,6 +56,7 @@ function createWindow(): void {
   // 'screen-saver' keeps it above borderless-fullscreen games.
   win.setAlwaysOnTop(true, 'screen-saver')
 
+  win.on('show', () => win && keepAboveGame(win))
   win.on('blur', () => {
     if (getSettings().hideOnBlur && win && !pair() && !takingFocus(win)) win.hide()
   })
@@ -297,7 +299,18 @@ function dataFolder(): string {
 // Dev self-test of build import: POE_COMPANION_IMPORTTEST=<url> (use with POE_COMPANION_USERDATA
 // whose settings point gameDocsDir at a scratch folder). Writes import-result.json and quits.
 const importTest = process.env['POE_COMPANION_IMPORTTEST']
-if (importTest) {
+// Started from another AppImage program (a launcher, a terminal), its APPIMAGE and APPDIR come along. Only
+// ours count: they say which file to start again and which one an update replaces.
+if (process.env['APPIMAGE'] && !(process.env['APPDIR'] && process.execPath.startsWith(process.env['APPDIR'] + '/'))) {
+  delete process.env['APPIMAGE']
+  delete process.env['APPDIR']
+}
+// Linux: run as an X11 program, like the game under Proton. A Wayland one can't place its windows,
+// stay above the game or have a hotkey. The switch only works from the command line, so start again with it.
+if (process.platform === 'linux' && app.commandLine.getSwitchValue('ozone-platform') !== 'x11') {
+  spawn(process.env['APPIMAGE'] ?? process.execPath, ['--ozone-platform=x11', ...process.argv.slice(1)], { detached: true, stdio: 'inherit' }).unref()
+  app.exit(0)
+} else if (importTest) {
   app.whenReady().then(async () => {
     const { importFromUrl } = await import('./services/buildImport')
     const out = join(app.getPath('userData'), 'import-result.json')

@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { readJson, writeJson } from './store'
 import type { Settings, SettingsPatch } from '../shared/types'
 import { cleanBinds, DEFAULT_HOTKEY } from '../shared/binds'
+import { protonGameDocs } from './linux/steam'
 import { DEFAULT_DANGER } from '../shared/waystoneMods'
 
 // The first, typed-in warning list; replaced by the picker's default if never changed.
@@ -23,7 +24,7 @@ function defaults(): StoredSettings {
     importDownloads: false,
     league: '', // empty = current softcore challenge league, resolved from poe.ninja
     accountName: '',
-    gameDocsDir: join(app.getPath('documents'), 'My Games', 'Path of Exile 2'),
+    gameDocsDir: (process.platform === 'linux' && protonGameDocs()) || join(app.getPath('documents'), 'My Games', 'Path of Exile 2'),
     logPath: '',
     priceCheck: true,
     wealthCapture: false,

@@ -11,6 +11,8 @@ import UpdatePanel from '../components/UpdatePanel'
 import CrashLogPanel from '../components/CrashLogPanel'
 import KeybindsSection from '../components/KeybindsSection'
 
+const LINUX = navigator.userAgent.includes('Linux')
+
 type Msg = { kind: 'info' | 'error'; text: string } | null
 
 export default function SettingsView() {
@@ -95,7 +97,7 @@ export default function SettingsView() {
           <input type="checkbox" checked={form.gamepadGuide !== false} disabled={form.gamepad === false} onChange={(e) => setForm({ ...form, gamepadGuide: e.target.checked })} />
           <span className="stat-label">{padName('open', 'Controller')} button opens {APP_NAME}</span>
         </label>
-        <label className="field inline">
+        {!LINUX && <label className="field inline">
           <input
             type="checkbox"
             checked={form.gamepadGameBar !== false}
@@ -103,14 +105,16 @@ export default function SettingsView() {
             onChange={(e) => setForm({ ...form, gamepadGameBar: e.target.checked })}
           />
           <span className="stat-label">Keep Game Bar off the Guide button while {APP_NAME} runs</span>
-        </label>
+        </label>}
         <label className="field inline">
           <input type="checkbox" checked={form.gamepadPriceCheck !== false} disabled={form.gamepad === false} onChange={(e) => setForm({ ...form, gamepadPriceCheck: e.target.checked })} />
           <span className="stat-label">{padName('copy', 'The controller')} price-checks the selected item in game (presses Ctrl+C for you)</span>
         </label>
         <span className="muted small">
-          The sticks move and scroll; what each button does is under Keybinds. While {APP_NAME} runs it turns off
-          Windows' Game Bar controller button and puts it back when it quits (Win+G still opens Game Bar).
+          The sticks move and scroll; what each button does is under Keybinds.{' '}
+          {LINUX
+            ? "Steam uses the Guide button too: if both open, turn off Steam's under Settings → Controller, or pick another button here."
+            : `While ${APP_NAME} runs it turns off Windows' Game Bar controller button and puts it back when it quits (Win+G still opens Game Bar).`}
         </span>
         <label className="field">
           <span className="stat-label">League</span>

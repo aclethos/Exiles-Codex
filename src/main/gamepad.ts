@@ -1,4 +1,4 @@
-// Xbox controller support. Reads the controller through XInput (koffi, Windows only), using the
+// Xbox controller support. Reads the controller through XInput (koffi) on Windows and SDL on Linux (linux/sdlPad.ts), using the
 // extended read that also reports the Guide (home) button, and drives the companion's windows:
 // (the buttons named here are the defaults; Settings → Keybinds changes them, see shared/binds.ts)
 //   Guide        open / close the companion (focus it if it's open behind something)
@@ -14,6 +14,8 @@ import { copyHoveredItem } from './padCopy'
 import { quickState } from './services/quickCopy'
 import { giveBackFocus, takeFocus } from './gameFocus'
 import { staysOpen } from './floating'
+import { sdlReader } from './linux/sdlPad'
+import { closeKeys, openKeys } from './linux/keys'
 import { isDown, PAD_LIST, padBindsOf, toPage, type PadAction, type PadControl } from '../shared/binds'
 
 export interface PadState {
@@ -30,6 +32,7 @@ const NEUTRAL: PadState = { c: false, b: 0, lt: 0, rt: 0, lx: 0, ly: 0, rx: 0, r
 
 type Read = (slot: number, out: Record<string, number>) => number
 let read: Read | null = null
+let tried = false // SDL not usable: don't ask again 60 times a second
 
 function load(): Read | null {
   // Dev self-test: POE_COMPANION_FAKEPAD=<file.json> reads raw XInput values from a file instead.
@@ -43,6 +46,14 @@ function load(): Read | null {
         return 1167
       }
     }
+  if (!read && !tried && process.platform === 'linux') {
+    tried = true
+    try {
+      read = sdlReader()
+    } catch (e) {
+      console.warn('controller support unavailable', e)
+    }
+  }
   if (read || process.platform !== 'win32') return read
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -192,6 +203,7 @@ function poll(kit: Kit): void {
   }
   const prev = state
   state = next
+  if (next.c && !prev.c && getSettings().gamepadPriceCheck !== false) openKeys() // Linux: ready for the first copy
   if (picked && JSON.stringify(prev) !== JSON.stringify(next)) pickedAt = now
   if (picked && now - pickedAt > 15000) picked = null // back to playing: the HUD lets go
   if (onRelease) {
@@ -238,9 +250,9 @@ function poll(kit: Kit): void {
 }
 
 export function startGamepad(kit: Kit): void {
-  if (timer || !load()) return
+  if (timer) return
   kitRef = kit
-  timer = setInterval(() => poll(kit), 16)
+  if (load()) timer = setInterval(() => poll(kit), 16)
 
   // The page asks for real input in its own window: hover, clicks, drags, wheel and keys.
   type In =
@@ -303,4 +315,5 @@ export function startGamepad(kit: Kit): void {
 export function stopGamepad(): void {
   if (timer) clearInterval(timer)
   timer = null
+  closeKeys()
 }

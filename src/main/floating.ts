@@ -4,7 +4,7 @@ import { BrowserWindow, ipcMain, screen } from 'electron'
 import { readJson, writeJson } from './store'
 import { getSettings } from './settings'
 import type { TradeWhisper } from '../shared/types'
-import { giveBackFocus, takeFocus, takingFocus } from './gameFocus'
+import { giveBackFocus, keepAboveGame, takeFocus, takingFocus } from './gameFocus'
 import { minimizeWindow } from './overGame'
 import { copiedByPad } from './padCopy'
 import { setPadMode } from './gamepad'
@@ -29,6 +29,7 @@ function floatWin(name: string, opts: Electron.BrowserWindowConstructorOptions, 
   })
   w.setAlwaysOnTop(true, 'screen-saver')
   w.setVisibleOnAllWorkspaces(true)
+  w.on('show', () => keepAboveGame(w)) // Linux; the game may have started since
   kit.loadView(w, { view })
   w.on('closed', () => wins.delete(name))
   wins.set(name, w)
@@ -252,6 +253,27 @@ export function closeFloating(w: BrowserWindow): boolean {
   return true
 }
 
+/** Linux has no "forward" for windows that let clicks through: the page is told where the mouse is
+ *  instead, so its title bar can still take the mouse back. */
+const forwarding = new Map<BrowserWindow, NodeJS.Timeout>()
+function forwardMoves(w: BrowserWindow, on: boolean): void {
+  clearInterval(forwarding.get(w))
+  forwarding.delete(w)
+  if (!on) return
+  let last = ''
+  const timer = setInterval(() => {
+    if (w.isDestroyed()) return forwardMoves(w, false)
+    if (!w.isVisible()) return
+    const p = screen.getCursorScreenPoint()
+    const b = w.getBounds()
+    const [x, y] = [p.x - b.x, p.y - b.y]
+    if (`${x},${y}` === last || x < 0 || y < 0 || x >= b.width || y >= b.height) return
+    last = `${x},${y}`
+    w.webContents.sendInputEvent({ type: 'mouseMove', x, y })
+  }, 50)
+  forwarding.set(w, timer)
+}
+
 // ---------------------------------------------------------------- shared calls from these windows
 export function initFloating(k: Kit): void {
   kit = k
@@ -307,7 +329,15 @@ export function initFloating(k: Kit): void {
   ipcMain.handle('ui:drag', wrap((e, on: boolean) => dragWindow(from(e), Boolean(on))))
   // The mouse left a pinned window (guide, stash prices) after using it: the game gets the keys again.
   ipcMain.handle('ui:release', wrap(() => giveBackFocus()))
-  ipcMain.handle('ui:clickThrough', wrap((e, on: boolean) => from(e)?.setIgnoreMouseEvents(Boolean(on), { forward: true })))
+  ipcMain.handle(
+    'ui:clickThrough',
+    wrap((e, on: boolean) => {
+      const w = from(e)
+      if (!w) return
+      w.setIgnoreMouseEvents(Boolean(on), { forward: true })
+      if (process.platform === 'linux') forwardMoves(w, Boolean(on))
+    })
+  )
 }
 
 /** Preload the popup and whisper windows so they appear instantly the first time. */

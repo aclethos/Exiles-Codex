@@ -1,0 +1,104 @@
+# One release page for both systems. The Windows version is built from the main branch and the Linux
+# version from the linux branch; the installer and the AppImage go on the same release, with the two
+# files installed copies look at to update themselves (latest.yml, latest-linux.yml).
+#
+# Raise `version` in package.json on both branches, push them, then Actions → Release → Run workflow.
+# It makes a draft: read it over on the Releases page and press Publish. Nobody is offered it before that.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      notes:
+        description: What changed (shown on the release page and in the app)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  versions:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      windows: ${{ steps.v.outputs.windows }}
+      linux: ${{ steps.v.outputs.linux }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - id: v
+        run: |
+          read_version() { git show "origin/$1:package.json" | jq -r .version; }
+          w=$(read_version main); l=$(read_version linux)
+          if [ "$w" != "$l" ]; then
+            echo "::error::main is version $w and linux is $l. Give both branches the same version first."
+            exit 1
+          fi
+          {
+            echo "version=$w"
+            echo "windows=$(git rev-parse origin/main)"
+            echo "linux=$(git rev-parse origin/linux)"
+          } >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: versions
+    strategy:
+      matrix:
+        include:
+          - { name: windows, os: windows-latest, args: --win nsis }
+          - { name: linux, os: ubuntu-latest, args: --linux AppImage }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.versions.outputs[matrix.name] }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npx electron-builder ${{ matrix.args }} --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          if-no-files-found: error
+          path: |
+            dist/*.exe
+            dist/*.blockmap
+            dist/*.AppImage
+            dist/latest*.yml
+
+  release:
+    needs: [versions, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: files
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.versions.outputs.version }}
+          COMMIT: ${{ needs.versions.outputs.windows }}
+          LINUX: ${{ needs.versions.outputs.linux }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          ls -l files
+          for f in "ExilesCodex-Setup-$VERSION.exe" latest.yml "ExilesCodex-$VERSION-x86_64.AppImage" latest-linux.yml; do
+            test -s "files/$f" || { echo "::error::$f is missing"; exit 1; }
+          done
+          {
+            [ -z "$NOTES" ] || printf '%s\n\n' "$NOTES"
+            printf 'Windows: ExilesCodex-Setup-%s.exe\n' "$VERSION"
+            printf 'Linux: ExilesCodex-%s-x86_64.AppImage\n\n' "$VERSION"
+            printf 'Linux source: %s\n' "$LINUX"
+          } > notes.md
+          gh release create "v$VERSION" files/* --draft --title "$VERSION" --notes-file notes.md --target "$COMMIT"

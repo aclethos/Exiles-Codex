@@ -3,12 +3,15 @@
 // library the game ships beside them (bink2w64.dll) decodes them, as the game does. Both are only
 // read from the player's own install; nothing is copied or written. The process ends when the skill
 // browser closes, so no game file stays open.
-//   argv: <game folder>
+// On Linux the library runs under Proton instead (linux/binkPipe.ts); the messages are the same.
+//   argv: <game folder>, on Linux also <vendor folder> <folder for Wine>
 import { existsSync } from 'fs'
 import { join } from 'path'
 import type { VideoAsk, VideoSay } from '../../shared/types'
+import { BinkPipe } from '../linux/binkPipe'
 
-const game = process.argv.at(-1)!
+const LINUX = process.platform === 'linux'
+const [game, vendor, prefix] = process.argv.slice(LINUX ? -3 : -1)
 const VIDEOS = join(game, 'Art', 'Videos', 'SkillTutorials')
 const RGBA = 6 // BINKSURFACE32RA: bytes in the order a canvas takes them (5 is the same with red and blue swapped)
 const MAX_WIDTH = 1000 // wider ones are halved: they show smaller than that
@@ -37,7 +40,7 @@ function load(): void {
     openTrack: lib.func('void* BinkOpenTrack(void* b, uint32_t index)'),
     closeTrack: lib.func('void BinkCloseTrack(void* t)'),
     trackSize: lib.func('uint32_t BinkGetTrackMaxSize(void* b, uint32_t index)'),
-    trackData: lib.func('uint32_t BinkGetTrackData(void* t, _Out_ uint8_t* dest)'),
+    trackData: lib.func('uint32_t BinkGetTrackData(void* t, _Out_ uint8_t* dest, uint32_t room)'),
     header: (p) => koffi.decode(p, koffi.array('uint32_t', 7, 'Array')),
     soundOf: (t) => koffi.decode(t, koffi.array('uint32_t', 2, 'Array'))
   }
@@ -91,7 +94,7 @@ function step(): void {
 /** The sound that came with the frame just read. The first frame brings most of a second in advance. */
 function sound(t: Track, id: number, now: number): void {
   if (now === 0) t.sent = 0
-  const n: number = bink.trackData(t.t, t.buf)
+  const n: number = bink.trackData(t.t, t.buf, t.buf.length)
   if (!n) return
   say({ type: 'sound', id, rate: t.rate, channels: t.channels, ahead: t.sent - now, data: t.buf.slice(0, n) })
   t.sent += n / 2 / t.channels / t.rate
@@ -113,7 +116,17 @@ function play(id: number, file: string): void {
   step()
 }
 
+const pipe = LINUX ? new BinkPipe(game, vendor, prefix, say) : null
+
 function heard(m: VideoAsk): void {
+  if (pipe) {
+    try {
+      pipe.heard(m)
+    } catch (e) {
+      if (m.type === 'play') say({ type: 'error', id: m.id, text: (e as Error).message })
+    }
+    return
+  }
   if (m.type === 'drawn') waiting = Math.max(0, waiting - 1)
   else if (m.type === 'stop') stop()
   else if (m.type === 'pause') {
@@ -130,8 +143,9 @@ function heard(m: VideoAsk): void {
   }
 }
 
+process.on('exit', () => pipe?.close())
 process.parentPort.on('message', (e) => {
-  stop()
+  pipe ? pipe.heard({ type: 'stop' }) : stop()
   port = e.ports[0]
   port.on('message', (x) => heard(x.data as VideoAsk))
   port.start()
