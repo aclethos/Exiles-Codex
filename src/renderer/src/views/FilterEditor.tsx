@@ -6,7 +6,7 @@ import type { ReactNode } from 'react'
 import { isKey, useKeys } from '../binds'
 import WinControls from '../components/WinControls'
 import EditorMenu from '../components/EditorMenu'
-import { blockLabel, blockStyle, makeLine, matchItem, newBlock, parseFilter, parseItemText, serializeFilter, type FBlock, type FilterDoc, type LootItem } from '../../../shared/filterModel'
+import { blockLabel, blockStyle, makeLine, matchItem, newBlock, parseFilter, parseItemText, serializeFilter, withoutMinimal, type FBlock, type FilterDoc, type LootItem } from '../../../shared/filterModel'
 import type { ItemBase } from '../../../shared/types'
 import { TABS, addTier, isShared, moveToTier, partsOf, splitOff, type Part, type Tab, type Tier } from '../../../shared/filterTiers'
 import GameSelect from '../components/GameSelect'
@@ -62,7 +62,10 @@ export default function FilterEditor() {
     setDoc(d)
     setAsRead(new Map(d.blocks.map((b) => [b.id, b])))
     setHistory([])
-    setChanges(0)
+    // a file with rules the game refuses: they are already put right here, and only need saving
+    const fixed = isOnline || withoutMinimal(r.data.text) === r.data.text ? 0 : 1
+    setChanges(fixed)
+    if (fixed) setMsg('This filter had "Minimal" rules, which the game refuses to load. They are now small Show rules; press Save to repair the file.')
     setSel(null)
     setName(isOnline && 'name' in r.data ? r.data.name : f)
     document.title = `Filter Editor — ${isOnline && 'name' in r.data ? r.data.name : f}`
@@ -262,6 +265,7 @@ export default function FilterEditor() {
     const r = await window.poe.filters.write(file, text)
     if (!r.ok) return setErr(r.error)
     const saved = parseFilter(text)
+    saved.blocks.forEach((b, i) => (b.wasSize = doc.blocks[i]?.wasSize))
     // rules are numbered afresh, in the same order: keep the same one picked
     const at = doc.blocks.findIndex((b) => b.id === sel?.id)
     setSel(sel && saved.blocks[at] ? { ...sel, id: saved.blocks[at].id } : null)

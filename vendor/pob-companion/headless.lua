@@ -76,25 +76,10 @@ function Inflate() return nil end
 
 -- Time-Lost jewels, where this version of Path of Building falls short. Changed as its files are read; a
 -- line that is no longer there is left alone:
---  - "25% reduced Effect of Small Passive Skills in Radius" (it comes with "Upgrades Radius to Large") is skipped
---  - a passive takes only the first of several jewels whose circles overlap, and only the last effect on it
+--  - a passive takes only the first of several jewels whose circles overlap
 --  - after a jewel changed, the first passive is worked out with the old one
 local fixes = {
-  ["Modules/ModParser.lua"] = {
-    { '\t["^(%w+) Passive Skills in Radius also grant (.*)$"] =', [[
-	["(%d+)%% reduced Effect of Small Passive Skills in Radius$"] = function(num)
-		return function(node, out, data)
-			if node and node.type == "Normal" and not node.isAttribute then
-				out:NewMod("JewelSmallPassiveSkillEffect", "INC", -tonumber(num), data.modSource, { type = "GlobalEffect", effectType = "Global", unscalable = true })
-			end
-		end
-	end,
-	["^(%w+) Passive Skills in Radius also grant (.*)$"] =]] },
-  },
   ["Modules/CalcSetup.lua"] = {
-    { "localSmallIncEffect = mod.value", "localSmallIncEffect = localSmallIncEffect + mod.value" },
-    { "localNotableIncEffect = mod.value", "localNotableIncEffect = localNotableIncEffect + mod.value" },
-    { "if (incSmallPassiveSkill + localSmallIncEffect) > 0 and", "if (incSmallPassiveSkill + localSmallIncEffect) ~= 0 and" },
     { "\tlocal localSmallIncEffect = 0\n", "\tlocal localSmallIncEffect, counted = 0, {}\n" },
     { 'elseif node.type == "Normal" or node.type == "Notable" then\n', 'elseif (node.type == "Normal" or node.type == "Notable") and not counted[rad.nodeId] then\n\t\t\t\tcounted[rad.nodeId] = true\n' },
     { "\t\t\t\t\trefreshJewelStatCache(env)\n", "\t\t\t\t\trefreshJewelStatCache(env)\n\t\t\t\t\tcache = GlobalCache.cachedData[env.mode].radiusJewelData[rad.nodeId]\n" },
@@ -160,7 +145,6 @@ runCallback("OnInit")
 runCallback("OnFrame")
 local main = mainObject.main
 companion_launch = mainObject -- for inspecting the engine from a test harness
-modLib.parseModCache["25% reduced Effect of Small Passive Skills in Radius"] = nil -- remembered as unreadable; see fixes
 if mainObject.promptMsg then error("Path of Building failed to start: " .. tostring(mainObject.promptMsg)) end
 
 local json = require("dkjson")
@@ -320,6 +304,11 @@ function handlers.simulate(req)
       if p.attribute then attributes[id] = p.attribute end
     elseif p.option and offers[p.option] then picked[offers[p.option]] = { variantEffectId = p.option }
     else missing = missing + 1 end
+  end
+  -- campaign rewards (Spirit, life, resistances) are passives of their own that a .build doesn't list. Counted as
+  -- done, except the ones where the player picks one of several and the optional logbook ones.
+  for id, node in pairs(spec.tree.nodes) do
+    if node.isQuestReward and not (node.options and node.options[1]) and not tostring(node.stringId):find("Logbook") then hashes[#hashes + 1] = id end
   end
   -- jewels first: which passives stay allocated can depend on them (Controlled Metamorphosis, Split Personality)
   local itemsTab = build.itemsTab
@@ -623,7 +612,7 @@ local SLOT_TYPES = {
   ["Belt"] = { Belt = true }, ["Flask 1"] = { Flask = true }, ["Flask 2"] = { Flask = true },
   ["Charm 1"] = { Charm = true }, ["Charm 2"] = { Charm = true }, ["Charm 3"] = { Charm = true },
 }
-local OFFHAND = { Shield = true, Focus = true, Quiver = true, Buckler = true }
+local OFFHAND = { Buckler = true, Targe = true, ["Tower Shield"] = true, ["Crest Shield"] = true, Focus = true, Quiver = true }
 local function fitsSlot(base, slot)
   if base.hidden then return false end
   if slot == "Jewel" then return base.type == "Jewel" end

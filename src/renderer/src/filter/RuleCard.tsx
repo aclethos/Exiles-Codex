@@ -9,12 +9,14 @@ import {
   blockLabel,
   blockLines,
   blockStyle,
+  lookNow,
   makeLine,
   reparseBlock,
+  setLook,
   touch,
   type FBlock,
   type FLine,
-  type Visibility
+  type Look
 } from '../../../shared/filterModel'
 import { ruleWords } from '../../../shared/filterTiers'
 import GameSelect, { type GameGroup } from '../components/GameSelect'
@@ -57,12 +59,13 @@ export function problemsOf(b: FBlock): string[] {
 }
 
 /** The bar's Show / Small / Hide switch, for one rule. */
-export function VisSwitch({ b, disabled, onChange }: { b: FBlock; disabled?: boolean; onChange: (v: Visibility) => void }) {
+export function VisSwitch({ b, disabled, onChange }: { b: FBlock; disabled?: boolean; onChange: (v: Look) => void }) {
+  const now = lookNow(b)
   return (
     <span className="fx-switch" role="group" aria-label="Show, small label or hide">
-      {(['Show', 'Minimal', 'Hide'] as Visibility[]).map((v) => (
-        <button key={v} type="button" className={b.vis === v ? 'on' : ''} disabled={disabled} title={v === 'Minimal' ? 'Show it with a small label' : v} onClick={() => b.vis !== v && onChange(v)}>
-          {v === 'Minimal' ? 'Small' : v}
+      {(['Show', 'Small', 'Hide'] as Look[]).map((v) => (
+        <button key={v} type="button" className={now === v ? 'on' : ''} disabled={disabled} title={v === 'Small' ? 'Show it with a small label' : v} onClick={() => now !== v && onChange(v)}>
+          {v}
         </button>
       ))}
     </span>
@@ -119,7 +122,7 @@ export default function RuleRow(p: CardProps & { n: number; selected: boolean })
           {b.cont && <span className="rule-tag" title="Later rules can still change the item">adds to later rules</span>}
           <EffectSquares style={style} />
         </button>
-        <VisSwitch b={b} disabled={readOnly} onChange={(vis) => p.onChange(touch(b, { vis }))} />
+        <VisSwitch b={b} disabled={readOnly} onChange={(v) => p.onChange(setLook(b, v))} />
       </div>
       {p.selected && <RuleTools {...p} />}
     </div>

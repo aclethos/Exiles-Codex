@@ -503,7 +503,6 @@ select.input option { background: #0d0b09; color: var(--text); }
 .loot-label { position: relative; display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border: 1px solid transparent; font-family: var(--body); line-height: 1.2; white-space: nowrap; }
 .loot-label.clickable { cursor: var(--cur-hover, pointer); }
 .loot-label.is-hidden { opacity: 0.35; border-style: dashed !important; border-color: #666 !important; }
-.loot-label.is-minimal { padding: 0 5px; }
 .loot-label.selected { outline: 2px solid var(--good); outline-offset: 2px; }
 .loot-label .beam { position: absolute; left: 50%; bottom: 100%; width: 3px; height: 60px; transform: translateX(-50%); background: linear-gradient(to top, var(--beam), transparent); opacity: 0.6; filter: drop-shadow(0 0 3px var(--beam)); pointer-events: none; }
 .loot-label .beam.temp { height: 36px; opacity: 0.7; }
@@ -567,7 +566,6 @@ select.input option { background: #0d0b09; color: var(--text); }
 .pc-filter .row { margin: 0; }
 .vis-Hide { color: var(--bad); }
 .vis-Show, .vis-Default { color: var(--good); }
-.vis-Minimal { color: var(--gold); }
 
 /* whisper cards */
 .whisper-stack { display: flex; flex-direction: column; gap: 6px; }

@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { shell } from 'electron'
 import { getSettings } from '../settings'
 import { backup, safeName, watchDir } from './fsutil'
-import { matchItem, parseFilter } from '../../shared/filterModel'
+import { matchItem, parseFilter, withoutMinimal } from '../../shared/filterModel'
 import type { FilterBlock, FilterSample, FilterSummary, OnlineFilterSummary } from '../../shared/types'
 
 const EXT = '.filter'
@@ -95,7 +95,7 @@ export function writeFilter(file: string, text: string): FilterSummary {
   const name = safeName(file, EXT)
   const full = join(dir(), name)
   backup('filters', full)
-  writeFileSync(full, text, 'utf8')
+  writeFileSync(full, withoutMinimal(text), 'utf8')
   return listFilters().find((f) => f.file === name)!
 }
 
@@ -103,7 +103,7 @@ export function writeFilter(file: string, text: string): FilterSummary {
 export function createFilter(file: string, text: string): FilterSummary {
   const name = safeName(file.trim(), EXT)
   if (existsSync(join(dir(), name))) throw new Error(`${name} already exists`)
-  writeFileSync(join(dir(), name), text, 'utf8')
+  writeFileSync(join(dir(), name), withoutMinimal(text), 'utf8')
   return listFilters().find((f) => f.file === name)!
 }
 

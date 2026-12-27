@@ -652,7 +652,7 @@ export interface PriceCheckItem {
 export interface FilterMatchInfo {
   file: string
   online: boolean
-  vis: 'Show' | 'Hide' | 'Minimal' | 'Default'
+  vis: 'Show' | 'Hide' | 'Default'
   rule?: string // label of the deciding rule
   ours: boolean // a quick rule made by the companion decides it
   size?: number

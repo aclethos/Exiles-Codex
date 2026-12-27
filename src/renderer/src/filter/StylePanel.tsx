@@ -1,7 +1,7 @@
 // How a rule makes its items look: colours, size, sound, beam and map icon. The same panel serves an
 // item clicked in the loot scene, a tier, and a single rule.
 import { useMemo, useState } from 'react'
-import { MINIMAP_COLOURS, MINIMAP_SHAPES, blockStyle, getAction, setAction, touch, type FBlock } from '../../../shared/filterModel'
+import { MINIMAP_COLOURS, MINIMAP_SHAPES, blockStyle, getAction, setAction, setLook, touch, type FBlock } from '../../../shared/filterModel'
 import GameSelect from '../components/GameSelect'
 import { Slider } from '../components/Slider'
 import { rgbaCss } from './Label'
@@ -78,7 +78,7 @@ export default function StylePanel({ b, readOnly, palette, onChange }: { b: FBlo
 
   return (
     <div className="sp">
-      <VisSwitch b={b} disabled={readOnly} onChange={(vis) => onChange((x) => touch(x, { vis }), 'vis')} />
+      <VisSwitch b={b} disabled={readOnly} onChange={(v) => onChange((x) => setLook(x, v), 'vis')} />
 
       {COLOURS.map(([key, label, def]) => {
         const a = getAction(b, key)

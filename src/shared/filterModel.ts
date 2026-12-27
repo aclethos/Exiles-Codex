@@ -4,7 +4,9 @@
 // Saving is conservative: a block nobody touched is written back exactly as it was read, so
 // editing one rule in a 5,000-line filter (NeverSink's, say) changes only that rule's lines.
 
-export type Visibility = 'Show' | 'Hide' | 'Minimal'
+export type Visibility = 'Show' | 'Hide'
+/** The Show / Small / Hide switch. Small is a Show rule with a small label: the game has no keyword for it. */
+export type Look = Visibility | 'Small'
 
 export interface FLine {
   key: string // condition or action keyword, e.g. "BaseType", "SetTextColor"; "" for comments/other
@@ -31,6 +33,7 @@ export interface FBlock {
   type?: string // NeverSink "$type->x"
   tier?: string // NeverSink "$tier->x"
   disabled?: boolean // the whole block is commented out (kept, not matched)
+  wasSize?: string // the label size before Small ('' = none set), so Show can put it back
 }
 
 export interface FilterDoc {
@@ -149,8 +152,11 @@ export function makeLine(key: string, op: string, values: string[], count?: numb
   return { ...l, raw: formatLine(l) }
 }
 
+// "Minimal" is only for Ruthless filters: the game refuses a normal filter that has it. Files with it are
+// still read, and it is written back as a small Show rule.
 const BLOCK = /^\s*(Show|Hide|Minimal)\b(.*)$/
 const OFF_BLOCK = /^\s*#\s*(Show|Hide|Minimal)\s*(#.*)?$/
+const MINIMAL = /^\s*#?\s*Minimal\b/
 const SECTION = /^#\s*\[\[(\d+)\]\]\s*(.+?)\s*$/
 const SUB = /^#\s*\[(\d+)\]\s*(.+?)\s*$/
 const RULE_LINE = /^#\s*[=\-*~]{6,}\s*$/
@@ -205,7 +211,7 @@ export function parseFilter(text: string): FilterDoc {
         if (o && o.raw === last) cur.other.pop()
       } else break
     }
-    blocks.push(cur)
+    blocks.push(MINIMAL.test(cur.header) ? setLook(cur, 'Small') : cur)
     cur = null
   }
 
@@ -229,7 +235,7 @@ export function parseFilter(text: string): FilterDoc {
       const comment = (b[2] ?? '').replace(/^\s*#?\s*/, '').trim()
       cur = {
         id: id++,
-        vis: b[1] as Visibility,
+        vis: b[1] === 'Hide' ? 'Hide' : 'Show',
         comment,
         lead: pending,
         conds: [],
@@ -330,6 +336,24 @@ export function setAction(b: FBlock, key: string, values: string[] | null): FBlo
   return touch(b, { actions })
 }
 
+const SMALL = 18
+const sizeOf = (b: FBlock): string => getAction(b, 'SetFontSize')?.values[0] ?? ''
+const smallSize = (b: FBlock): boolean => sizeOf(b) !== '' && Number(sizeOf(b)) <= SMALL
+
+export const lookNow = (b: FBlock): Look => (b.vis === 'Show' && smallSize(b) ? 'Small' : b.vis)
+
+export function setLook(b: FBlock, look: Look): FBlock {
+  if (look === 'Hide') return touch(b, { vis: 'Hide' })
+  const n = touch(b, { vis: 'Show' })
+  if (look === 'Small') return smallSize(b) ? n : { ...setAction(n, 'SetFontSize', [String(SMALL)]), wasSize: sizeOf(b) }
+  if (!smallSize(b)) return n
+  // no size to go back to: leave it to the game (32)
+  return { ...setAction(n, 'SetFontSize', b.wasSize ? [b.wasSize] : null), wasSize: undefined }
+}
+
+/** A filter's text without the keyword the game refuses. Any other text comes back untouched. */
+export const withoutMinimal = (text: string): string => (/^\s*#?\s*Minimal\s*(#.*)?$/m.test(text) ? serializeFilter(parseFilter(text)) : text)
+
 export function newBlock(doc: FilterDoc, section: string, sub?: string): FBlock {
   return {
     id: doc.nextId++,
@@ -352,7 +376,7 @@ export function newBlock(doc: FilterDoc, section: string, sub?: string): FBlock 
 export function reparseBlock(b: FBlock, text: string): FBlock {
   const doc = parseFilter(text)
   const nb = doc.blocks[0]
-  if (!nb) throw new Error('A rule must start with Show, Hide or Minimal')
+  if (!nb) throw new Error('A rule must start with Show or Hide')
   if (doc.blocks.length > 1) throw new Error('That text has more than one rule in it')
   return { ...nb, id: b.id, lead: b.lead, section: b.section, sub: b.sub, dirty: true, raw: nb.raw }
 }
@@ -513,7 +537,7 @@ export function defaultStyle(item: LootItem): LabelStyle {
 }
 
 export function applyActions(s: LabelStyle, b: FBlock): LabelStyle {
-  const n = { ...s, vis: b.vis as LabelStyle['vis'] }
+  const n = { ...s, vis: b.vis }
   for (const a of b.actions) {
     const v = a.values
     switch (a.key) {

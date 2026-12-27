@@ -81,16 +81,15 @@ export function ItemLabel({
   onClick?: () => void
   title?: string
 }) {
-  const minimal = style.vis === 'Minimal'
   const css: CSSProperties = {
     color: rgbaCss(style.text),
     // --under: what a see-through label lies on, where that isn't the dark ground (the book's pages)
     background: `linear-gradient(${rgbaCss(style.bg)}, ${rgbaCss(style.bg)}), var(--under, transparent)`,
     borderColor: style.border ? rgbaCss(style.border) : 'transparent',
-    fontSize: fontPx(minimal ? Math.min(style.size, 24) : style.size)
+    fontSize: fontPx(style.size)
   }
   return (
-    <span className={`loot-label ${hidden ? 'is-hidden' : ''} ${minimal ? 'is-minimal' : ''} ${selected ? 'selected' : ''} ${onClick ? 'clickable' : ''}`} style={css} onClick={onClick} title={title}>
+    <span className={`loot-label ${hidden ? 'is-hidden' : ''} ${selected ? 'selected' : ''} ${onClick ? 'clickable' : ''}`} style={css} onClick={onClick} title={title}>
       {beam && style.beam && !hidden && <span className={`beam ${style.beam.temp ? 'temp' : ''}`} style={{ ['--beam' as string]: NAMED[style.beam.colour] ?? '#fff' }} />}
       {style.icon && !hidden && <MinimapIcon {...style.icon} />}
       <span className="loot-text">{text}</span>
