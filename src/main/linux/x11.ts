@@ -13,6 +13,7 @@ interface X {
   atom: (name: string) => number
   koffi: any
   copyEvent: number // the event number XFixes uses for "the clipboard has a new owner"
+  idMask: number // the part of a window's id that differs within one program
   minKey: number
   maxKey: number
 }
@@ -76,7 +77,7 @@ function load(): X | null {
     if (verReply) free(verReply)
     fixes.func('xcb_cookie xcb_xfixes_select_selection_input(void* c, uint32_t win, uint32_t sel, uint32_t mask)')(c, root, atom('CLIPBOARD'), 1)
     f.flush(c)
-    x = { c, root, f, atom, koffi, copyEvent, minKey: koffi.decode(setup, 34, 'uint8_t'), maxKey: koffi.decode(setup, 35, 'uint8_t') }
+    x = { c, root, f, atom, koffi, copyEvent, idMask: koffi.decode(setup, 16, 'uint32_t'), minKey: koffi.decode(setup, 34, 'uint8_t'), maxKey: koffi.decode(setup, 35, 'uint8_t') }
   } catch (e) {
     failed = true
     console.warn('X11 helper unavailable', e)
@@ -151,14 +152,24 @@ export function attachTo(win: number, parent: number): void {
   a.f.flush(a.c)
 }
 
-/** Goes up by one with every copy, in any program. The clipboard itself is not read. */
+/** KDE takes the clipboard over itself each time an X11 window (the game) comes to the front after a Wayland
+ *  one. Nothing was copied then: what is in it is from before. The owner is a window of the window manager. */
+function handedOver(owner: number): boolean {
+  const wm = numbers(read(load()!.root, '_NET_SUPPORTING_WM_CHECK'))[0]
+  const program = (id: number): number => (id & ~load()!.idMask) >>> 0
+  return !owner || (wm !== undefined && program(owner) === program(wm))
+}
+
+/** Goes up by one with every copy, in any X11 program (the game is one). The clipboard itself is not read. */
 export function copyCount(): number {
   const a = load()
   if (!a || a.f.broken(a.c)) return -1
+  const owners: number[] = []
   for (let e = a.f.poll(a.c); e; e = a.f.poll(a.c)) {
-    if (((a.koffi.decode(e, 'uint8_t') as number) & 0x7f) === a.copyEvent) copies++
+    if (((a.koffi.decode(e, 'uint8_t') as number) & 0x7f) === a.copyEvent) owners.push(a.koffi.decode(e, 8, 'uint32_t') as number)
     a.f.free(e)
   }
+  copies += owners.filter((o) => !handedOver(o)).length
   return copies
 }
 
