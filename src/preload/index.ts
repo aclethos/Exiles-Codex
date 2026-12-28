@@ -66,6 +66,7 @@ const api: PoeApi = {
     bases: call('sim:bases'),
     mods: call('sim:mods'),
     checkItem: call('sim:checkItem'),
+    affinities: call('sim:affinities'),
     spirit: call('sim:spirit')
   } as PoeApi['sim'],
   filters: {

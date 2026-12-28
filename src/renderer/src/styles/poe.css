@@ -1621,6 +1621,23 @@ html.game-cursor.cur-pressed :active { cursor: var(--cur-down) !important; }
 .inv-gem { position: absolute; left: 11%; top: 16%; width: 56%; height: 56%; object-fit: contain; pointer-events: none; }
 .inv-loose { position: absolute; left: 50%; top: calc(100% + 1px); transform: translateX(-50%); padding: 0 4px; white-space: nowrap; font-size: 9px; color: #e6a98c; background: #0b0a09; border: 1px solid #6b4a32; z-index: 3; }
 
+/* affinity calculator, below the jewels */
+.aff { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 2px 0 8px; }
+.aff .btn.tiny { margin-left: 8px; }
+.aff-row { width: 100%; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr; gap: 8px; align-items: start; }
+.aff-card:nth-child(2) { grid-column: 2; grid-row: 1 / span 2; } /* Greater goes under Lesser */
+.aff-card { min-width: 0; padding: 7px 9px; background: rgba(8, 6, 4, 0.6); border: 1px solid #4a3c26; }
+.aff-tier { margin-bottom: 4px; font-family: var(--head); font-size: 13px; color: #c8a35a; }
+.aff-count { margin-top: 7px; font-size: 13px; }
+.aff-count b { color: var(--bright); }
+.aff-lines { margin: 5px 0; padding-left: 20px; font-size: 12px; line-height: 1.35; color: #6f6a62; }
+.aff-lines li { margin-bottom: 3px; }
+.aff-lines .on { color: #8888ff; }
+.aff-lines .next { color: #a89f90; }
+.aff-next { font-size: 12px; color: #c8a35a; }
+.aff-items { margin-top: 6px; padding-top: 5px; border-top: 1px solid rgba(180, 143, 85, 0.25); font-size: 11px; line-height: 1.4; color: #9a9184; }
+.aff-items span { color: var(--bright); }
+
 /* jewel sockets on the tree: the jewel in a socket's tooltip, what jewels changed, and the list to pick from */
 .tree-tip .tip-stat.jewel { color: #7fd4ff; }
 .tip-jewel { margin-top: 6px; padding: 6px 12px 0; text-align: center; border-top: 1px solid rgba(180, 143, 85, 0.3); font-family: var(--head); }

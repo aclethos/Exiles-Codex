@@ -275,6 +275,22 @@ export interface SimItemCheck {
   unknown?: string[]
 }
 
+/** An affinity of Pale Sovereign's Demand: bonus n needs n equipped items with a modifier of its tag. */
+export interface Affinity {
+  name: string // "moderate elusion affinity"
+  tag: string // "evasion"
+  lines: string[]
+}
+export interface AffinityMod {
+  line: string
+  tags: string // space between them
+  known: boolean // false: not in the game data, so its tags are unknown
+}
+export interface AffinityInfo {
+  list: Affinity[]
+  items: { ok: boolean; mods: AffinityMod[] }[] // one per text asked for
+}
+
 export interface SimSpirit {
   /** Spirit the character has (level, quest rewards counted by PoB, gear in the simulator). */
   total?: number
@@ -814,6 +830,7 @@ export interface PoeApi {
     bases(slot: string): Promise<Result<SimBase[]>>
     mods(base: string, ilvl: number): Promise<Result<{ base: string; implicit?: string; groups: SimModGroup[] }>>
     checkItem(text: string): Promise<Result<SimItemCheck>>
+    affinities(texts: string[]): Promise<Result<AffinityInfo>>
     spirit(file: string): Promise<Result<SimSpirit>>
   }
   filters: {

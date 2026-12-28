@@ -3,6 +3,7 @@
 //  - the DPS simulator's item, with Create, Paste and Unique buttons at top right.
 // Every button is a real button, and the windows are GameDialogs, so the controller does it all.
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import Affinities, { type Worn } from './Affinities'
 import GameDialog from './GameDialog'
 import { modLabel } from '../modLabel'
 import GameSelect from './GameSelect'
@@ -79,6 +80,10 @@ export default function SimInventory({ api, slots, onNotes }: { api: SimApi; slo
   }, [slots])
   const items = api.sim?.items ?? {}
   const jewels = useJewels(api.file, items)
+
+  // what affinities count: the weapon set showing and everything else worn, not flasks and charms
+  const worn = places.filter((p) => items[p.sim] && !/^(Flask|Charm)/.test(p.sim)).map((p): Worn => ({ label: p.label, name: itemHead(items[p.sim]).name, text: items[p.sim] }))
+  const jewelTexts = useMemo(() => Object.entries(items).filter(([slot]) => isJewelSlot(slot)).map(([, t]) => t), [items])
 
   function saveNotes(p: Place, unique: string, text: string) {
     const [id, xs] = p.id.split('@')
@@ -214,6 +219,7 @@ export default function SimInventory({ api, slots, onNotes }: { api: SimApi; slo
           </div>
         </div>
       )}
+      <Affinities key={api.file} file={api.file} worn={worn} jewels={jewelTexts} />
       <div className="muted small inv-help">
         <img src={planner} alt="" className="inv-help-icon" /> gear notes for the game's Build Planner (saved with the build). Top right of each slot: create an item, paste one you copied in game, or pick a unique. Those items are only for the DPS simulator and are kept beside the build.
       </div>

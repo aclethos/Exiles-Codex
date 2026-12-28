@@ -127,6 +127,7 @@ Open a build in the Builds tab and press **Passive tree**. It opens in its own r
 - **Passive points / Weapon set 1 / 2 / 3** picks which points new nodes use (written as `weapon_set` in the file).
 - Attribute passives: point at one and press 1 (Strength), 2 (Dexterity) or 3 (Intelligence). The .build format has no field for this choice, so it is kept beside the build in its `.sim.json`.
 - Jewels: make them in the build's Gear section, then click an allocated socket to put one in. Radius jewels change the passives in their circle, here and in the DPS simulator. Which jewel sits where is kept in the `.sim.json` too.
+- Affinities (Pale Sovereign's Demand): the calculator below the jewels counts the worn items that have a modifier of an affinity's tag, by Path of Building's rules: once per item, without runes, flasks, charms and jewels. A plain Ctrl+C leaves the tags out, so they are looked up by the modifier's text (`companion_tags` in `vendor/pob-companion/headless.lua`).
 - **Passive tree** inside an open build puts the tree beside the overlay, so the DPS numbers follow each change.
 - The ascendancy menu switches ascendancy; switching class clears the tree, since each class starts elsewhere.
 - Save keeps every untouched entry exactly as it was (notes, level ranges, order). Nodes the tree data doesn't know are kept too.
