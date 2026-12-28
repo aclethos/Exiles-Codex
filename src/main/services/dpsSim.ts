@@ -10,7 +10,7 @@ import { backup, safeName } from './fsutil'
 import { pob } from '../pob/engine'
 import { grantedSockets, isJewelSlot, isSocket, jewelNumber, voicesOf } from '../../shared/jewels'
 import { treeLayout } from './treeLayout'
-import { SIM_SLOTS, type BuildJewels, type JewelInfo, type SimBase, type SimFile, type SimItemCheck, type SimModGroup, type SimResult, type SimSpirit, type SimUnique } from '../../shared/types'
+import { SIM_SLOTS, type AffinityInfo, type BuildJewels, type JewelInfo, type SimBase, type SimFile, type SimItemCheck, type SimModGroup, type SimResult, type SimSpirit, type SimUnique } from '../../shared/types'
 
 const MAX_ITEM = 6000
 const MAX_XML = 4_000_000
@@ -250,4 +250,6 @@ export function importPob(buildFile: string, text: string): SimFile {
 export const bases = (slot: string) => pob<SimBase[]>({ op: 'bases', slot: String(slot ?? '').slice(0, 40) })
 export const mods = (base: string, ilvl: number) =>
   pob<{ base: string; implicit?: string; groups: SimModGroup[] }>({ op: 'mods', base: String(base ?? '').slice(0, 80), ilvl: Math.max(1, Math.min(100, Number(ilvl) || 82)) })
+/** Every affinity, and the tags on these items' modifiers. */
+export const affinities = (texts: string[]) => pob<AffinityInfo>({ op: 'affinities', texts: texts.slice(0, 30).map((t) => String(t).slice(0, MAX_ITEM)) })
 export const checkItem = (text: string) => pob<SimItemCheck>({ op: 'checkItem', text: String(text ?? '').slice(0, MAX_ITEM) })

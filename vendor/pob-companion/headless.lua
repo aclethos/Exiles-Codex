@@ -78,12 +78,14 @@ function Inflate() return nil end
 -- line that is no longer there is left alone:
 --  - a passive takes only the first of several jewels whose circles overlap
 --  - after a jewel changed, the first passive is worked out with the old one
+-- Affinities (Pale Sovereign's Demand) go by modifier tags, which a plain Ctrl+C leaves out: see companion_tags.
 local fixes = {
   ["Modules/CalcSetup.lua"] = {
     { "\tlocal localSmallIncEffect = 0\n", "\tlocal localSmallIncEffect, counted = 0, {}\n" },
     { 'elseif node.type == "Normal" or node.type == "Notable" then\n', 'elseif (node.type == "Normal" or node.type == "Notable") and not counted[rad.nodeId] then\n\t\t\t\tcounted[rad.nodeId] = true\n' },
     { "\t\t\t\t\trefreshJewelStatCache(env)\n", "\t\t\t\t\trefreshJewelStatCache(env)\n\t\t\t\t\tcache = GlobalCache.cachedData[env.mode].radiusJewelData[rad.nodeId]\n" },
     { "modList:CopyList(cache.notableModList)\n\t\t\t\tend\n\t\t\t\tbreak\n", "modList:CopyList(cache.notableModList)\n\t\t\t\tend\n" },
+    { "ipairs(modLine.modTags or { })", "ipairs(companion_tags(modLine, item))" },
   },
 }
 companion_fixes = {} -- how often each was found, for the self-test
@@ -407,6 +409,112 @@ function handlers.simulate(req)
   end
   res.warnings = warnings
   return res
+end
+
+-- ---------------------------------------------------------------- modifier tags, for affinities
+-- "+(5-8) to Strength" and "+7 to Strength" are the same modifier
+local function shape(line)
+  return (StripEscapes(line):gsub("%b{}", ""):gsub("%(%-?[%d%.]+%-%-?[%d%.]+%)", "#"):gsub("%-?%d[%d%.]*", "#"):gsub("%s+$", ""):lower())
+end
+local tagsByShape
+local function readTags()
+  local seen = {} -- shape -> { rank, how often each set of tags was found }
+  local function add(line, tags, rank, m)
+    if type(line) ~= "string" or line == "" then return end
+    local key = shape(line)
+    local s = seen[key]
+    if not s or rank < s.rank then s = { rank = rank, sets = {} }; seen[key] = s end
+    if rank > s.rank then return end
+    local name = table.concat(tags, ",")
+    local e = s.sets[name] or { n = 0, tags = tags, name = name, mods = {} }
+    e.n = e.n + 1
+    e.mods[#e.mods + 1] = m
+    s.sets[name] = e
+  end
+  -- the plain modifiers know best; a line of a modifier with several lines shares its tags with the others
+  for rank, kind in ipairs({ "Item", "Desecrated", "Corruption", "IncursionLimb", "Bloodmarked", "Exclusive" }) do
+    for _, m in pairs(data.itemMods[kind] or {}) do
+      local tags = m.modTags or {}
+      if #tags > 0 or kind == "Item" then for _, line in ipairs(m) do add(line, tags, rank * 2 + (m[2] and 1 or 0), m) end end
+    end
+  end
+  for _, list in pairs(data.uniques) do
+    for _, raw in pairs(type(list) == "table" and list or {}) do
+      if type(raw) == "string" then
+        for line in raw:gmatch("[^\r\n]+") do
+          local found = line:match("{tags:([^}]*)}")
+          if found then
+            local tags = {}
+            for t in found:gmatch("[%a_]+") do tags[#tags + 1] = t end
+            add(line, tags, 100)
+          end
+        end
+      end
+    end
+  end
+  for _, base in pairs(data.itemBases) do
+    local i = 0
+    for line in tostring(base.implicit or ""):gmatch("[^\n]+") do
+      i = i + 1
+      add(line, base.implicitModTypes and base.implicitModTypes[i] or {}, 101)
+    end
+  end
+  tagsByShape = {}
+  for key, s in pairs(seen) do
+    local list = {}
+    for _, e in pairs(s.sets) do list[#list + 1] = e end
+    table.sort(list, function(a, b) if a.n ~= b.n then return a.n > b.n end return a.name < b.name end)
+    tagsByShape[key] = list
+  end
+end
+local none = {}
+--- The tags of an item's modifier, and whether it is known at all. The same words can be different modifiers
+--- (critical hit chance on a weapon and on a ring): then it is the one that can be on this item.
+function companion_tags(modLine, item)
+  if modLine.modTags and #modLine.modTags > 0 then return modLine.modTags, true end
+  if not tagsByShape then readTags() end
+  local list = tagsByShape[shape(modLine.line)]
+  if not list then return none, false end
+  if list[2] and item and item.base then
+    for _, e in ipairs(list) do
+      for _, m in ipairs(e.mods) do
+        local ok, weight = pcall(item.GetModSpawnWeight, item, m)
+        if ok and (weight or 0) > 0 then return e.tags, true end
+      end
+    end
+  end
+  return list[1].tags, true
+end
+
+--- Every affinity the game has, and which tags each item's modifiers carry. An item counts once per tag; like
+--- Path of Building, only its own modifiers count, not its runes or enchantments.
+function handlers.affinities(req)
+  local out = { list = {}, items = {} }
+  for name, a in pairs(data.affinities) do
+    local lines = {}
+    for i, line in ipairs(a) do lines[i] = line end
+    out.list[#out.list + 1] = { name = name, tag = a.tag, lines = lines }
+  end
+  table.sort(out.list, function(a, b) return a.name < b.name end)
+  for i, text in ipairs(req.texts or {}) do
+    local okItem, item = pcall(function() return new("Item"):Item(text) end)
+    if not (okItem and item and item.base) then out.items[i] = { ok = false, mods = {} }
+    else
+      local mods = {}
+      for _, list in ipairs({ item.implicitModLines, item.explicitModLines }) do
+        for _, ml in ipairs(list or {}) do
+          if item:CheckModLineVariant(ml) then
+            local tags, known = companion_tags(ml, item)
+            local copy = {}
+            for n, t in ipairs(tags) do copy[n] = t end
+            mods[#mods + 1] = { line = ml.range and itemLib.applyRange(ml.line, ml.range, ml.valueScalar) or ml.line, tags = table.concat(copy, " "), known = known }
+          end
+        end
+      end
+      out.items[i] = { ok = true, mods = mods }
+    end
+  end
+  return out
 end
 
 -- What jewels are and do, for the tree window: texts in, one answer each.

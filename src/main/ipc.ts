@@ -142,6 +142,7 @@ export function registerIpc(opts: IpcOptions): () => void {
   handle('sim:bases', (slot: string) => sim.bases(slot))
   handle('sim:mods', (base: string, ilvl: number) => sim.mods(base, ilvl))
   handle('sim:checkItem', (text: string) => sim.checkItem(text))
+  handle('sim:affinities', (texts: string[]) => sim.affinities(Array.isArray(texts) ? texts : []))
   handle('sim:spirit', (file: string) => sim.spirit(file))
   // one read, when the player presses Paste
   handle('sim:clipboard', async () => String(await Promise.resolve(clipboard.readText())).slice(0, 4_000_000))
