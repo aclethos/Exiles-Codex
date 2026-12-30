@@ -26,6 +26,7 @@ import charms from '../assets/game/inventory/charms.png'
 import slotFrame from '../assets/game/inventory/slot.png'
 import { jewelArt } from '../tree/jewels'
 import { isJewelSlot, itemHead, jewelNumber } from '../../../shared/jewels'
+import { TIMELESS, timelessOf, withNumber, type Faction } from '../../../shared/timeless'
 
 type Slot = NonNullable<BuildFile['inventory_slots']>[number]
 
@@ -400,7 +401,15 @@ function tierLines(c: Chosen): string[] {
 const topValues = (g: SimModGroup, tier: number) => g.tiers[tier].lines.flatMap((l) => ranges(l).map(([, b]) => b))
 
 function ItemCreator({ place, text, onSave, onClose }: { place: Place; text?: string; onSave: (t: string) => void; onClose: () => void }) {
-  const [tab, setTab] = useState<'craft' | 'text'>(text ? 'text' : 'craft')
+  const old = place.bases ? timelessOf(text ?? '') : null // a timeless jewel being edited
+  const [tab, setTab] = useState<'craft' | 'timeless' | 'text'>(old ? 'timeless' : text ? 'text' : 'craft')
+  const [by, setBy] = useState<Faction>(old?.by ?? 'kalguur')
+  const [number, setNumber] = useState(old ? String(old.number) : '')
+  const [who, setWho] = useState(old?.who ?? TIMELESS.kalguur.who[0])
+  const kind = TIMELESS[by]
+  const numbered = number !== '' && Number(number) >= kind.min && Number(number) <= kind.max
+  // the same kind keeps its other lines (desecrated modifiers)
+  const timeless = !numbered ? '' : old?.by === by ? withNumber(text!, Number(number), who) : kind.text(Number(number), who)
   const [raw, setRaw] = useState(text ?? '')
   const [bases, setBases] = useState<SimBase[] | null>(null)
   const [base, setBase] = useState<SimBase | null>(null)
@@ -436,7 +445,7 @@ function ItemCreator({ place, text, onSave, onClose }: { place: Place; text?: st
     if (mods.length) out.push('--------', ...mods)
     return out.join('\n')
   }, [base, rarity, name, quality, ilvl, chosen])
-  const current = tab === 'craft' ? crafted : raw
+  const current = tab === 'craft' ? crafted : tab === 'timeless' ? timeless : raw
 
   // PoB reads the text back, so we can say if anything won't count
   useEffect(() => {
@@ -472,8 +481,37 @@ function ItemCreator({ place, text, onSave, onClose }: { place: Place; text?: st
     <GameDialog title={text ? `Edit ${place.label}` : `Create ${place.label}`} width={560} onClose={onClose}>
       <div className="gd-tabs">
         <button className={`btn small ${tab === 'craft' ? 'primary' : ''}`} onClick={() => setTab('craft')}>Craft</button>
-        <button className={`btn small ${tab === 'text' ? 'primary' : ''}`} onClick={() => (setTab('text'), !raw && crafted && setRaw(crafted))}>Item text</button>
+        {place.bases && <button className={`btn small ${tab === 'timeless' ? 'primary' : ''}`} onClick={() => setTab('timeless')}>Timeless</button>}
+        <button className={`btn small ${tab === 'text' ? 'primary' : ''}`} onClick={() => (setTab('text'), tab === 'timeless' ? timeless && setRaw(timeless) : !raw && crafted && setRaw(crafted))}>Item text</button>
       </div>
+
+      {tab === 'timeless' && (
+        <>
+          <div className="gd-timeless">
+            {(Object.keys(TIMELESS) as Faction[]).map((k) => (
+              <button key={k} className={by === k ? 'on' : ''} onClick={() => by !== k && (setBy(k), setWho(TIMELESS[k].who[0]))}>
+                <span style={{ backgroundImage: `url(${slotFrame})` }}><img src={jewelArt(TIMELESS[k].name, 'Timeless Jewel', '')} alt="" /></span>
+                <b className="unique-name">{TIMELESS[k].name}</b>
+              </button>
+            ))}
+          </div>
+          <div className="gd-grid two">
+            <label className="gd-field">
+              <span className="stat-label">Number ({kind.min} to {kind.max})</span>
+              <input className="input" data-autofocus inputMode="numeric" value={number} placeholder={`${kind.min}`} onChange={(e) => setNumber(e.target.value.replace(/\D/g, '').slice(0, 5))} />
+            </label>
+            <label className="gd-field">
+              <span className="stat-label">{by === 'kalguur' ? 'By the line of' : 'In tribute to'}</span>
+              <select className="input" value={who} onChange={(e) => setWho(e.target.value)}>
+                {kind.who.map((w) => <option key={w}>{w}</option>)}
+              </select>
+            </label>
+          </div>
+          <div className="gd-implicit">{kind.line(number || '#', who)}</div>
+          {number !== '' && !numbered && <div className="small bad">The number goes from {kind.min} to {kind.max}.</div>}
+          <div className="muted small">Or copy the jewel in game (Ctrl+C) and paste it on the slot. What it does depends on the socket: put it in one on the passive tree. Don't have one yet? Click a socket there and choose Find a timeless jewel.</div>
+        </>
+      )}
 
       {tab === 'craft' && (
         <>

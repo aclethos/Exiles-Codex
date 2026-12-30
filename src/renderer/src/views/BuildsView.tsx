@@ -596,6 +596,17 @@ function BuildEditor({ file, onBack }: { file: string; onBack: () => void }) {
       }),
     [file]
   )
+  // a timeless jewel changed from the tree window, or a correction to one
+  useEffect(
+    () =>
+      window.poe.on('timeless:changed', (p) => {
+        const f = (p as { file?: string }).file
+        if (f && f !== file) return
+        void simRef.current.reload()
+        setRev((n) => n + 1)
+      }),
+    [file]
+  )
   // The tree window is being edited: count its changes as they are made. A calculation takes seconds,
   // so changes made during one wait for it and are then counted together.
   useEffect(() => {

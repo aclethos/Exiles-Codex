@@ -14,12 +14,14 @@ import { isKey, useKeys } from '../binds'
 import { padFocus, padResume, usePadConnected, usePadSwap } from '../pad'
 import { drawScene, sizeOf } from '../tree/art'
 import { TreeGl } from '../tree/gl'
+import { NotableIcon, NumberFinder, TimelessList } from '../components/Timeless'
 import attrMore from '../assets/game/tree/attr-more.png'
 import attrStr from '../assets/game/tree/attr-strength.png'
 import attrDex from '../assets/game/tree/attr-dexterity.png'
 import attrInt from '../assets/game/tree/attr-intelligence.png'
 import { change, jewelArt, near, place as placed, widerBy, type Placed } from '../tree/jewels'
 import { grantedSockets, isSocket, itemHead, jewelNumber, misfit, voicesOf } from '../../../shared/jewels'
+import { fixKey, known, TIMELESS, turns, withNumber, type Faction, type TimelessFixes } from '../../../shared/timeless'
 import type { BuildFile, BuildJewels, JewelInfo, TreeAscendancy, TreeLayout, TreeNodeView } from '../../../shared/types'
 
 type Mode = 0 | 1 | 2 | 3 // 0 = regular points, 1-3 = weapon set points (set 3 needs an ascendancy node such as Manifold Master)
@@ -138,6 +140,26 @@ export default function TreeEditor() {
     window.poe.tree.layout().then((r) => (r.ok ? setLayout(r.data) : setMsg({ kind: 'error', text: r.error })))
   }, [])
 
+  // ---- timeless jewels ----
+  const [fixes, setFixes] = useState<TimelessFixes>({})
+  const [finding, setFinding] = useState(0) // the socket a number is being looked for
+  const [trying, setTrying] = useState<{ by: Faction; number: number } | null>(null) // shown on the tree instead of what is in that socket
+  const [kinds, setKinds] = useState<Partial<Record<Faction, JewelInfo>>>({}) // one of each kind, read by the engine
+  useEffect(() => {
+    const load = () => void window.poe.tree.fixes().then((r) => r.ok && setFixes(r.data))
+    load()
+    return window.poe.on('timeless:changed', load)
+  }, [])
+  useEffect(() => {
+    if (!finding) setTrying(null)
+    if (!finding || kinds.kalguur) return
+    const all = Object.keys(TIMELESS) as Faction[]
+    void window.poe.tree.jewelInfo(all.map((by) => TIMELESS[by].text(TIMELESS[by].min, TIMELESS[by].who[0]))).then((r) => {
+      if (r.ok) setKinds(Object.fromEntries(all.flatMap((by, i) => (r.data[i] ? [[by, r.data[i]!]] : []))))
+      else setMsg({ kind: 'error', text: r.error })
+    })
+  }, [finding])
+
   const listed = useRef(0)
   const [reading, setReading] = useState(false)
   async function listJewels(r: BuildJewels) {
@@ -222,10 +244,20 @@ export default function TreeEditor() {
     return [...k].flatMap(([h, slot]) => {
       const n = g.byHash.get(h)
       const info = infoOf.get(slot)
-      return n && info && (a.has(h) || open.has(h)) ? [placed(n, slot, info, wider, layout!.nodes)] : []
+      return n && info && (a.has(h) || open.has(h)) ? [placed(n, slot, info, wider, layout!.nodes, fixes)] : []
     })
   }
-  const working = useMemo(() => inPlace(alloc, socks), [alloc, socks, infoOf, gear, layout, g])
+  const working = useMemo(() => inPlace(alloc, socks), [alloc, socks, infoOf, gear, layout, g, fixes])
+  const timelessAt = useMemo(() => working.find((p) => p.timeless), [working])
+  /** As the tree shows them: with the number being tried in the socket it is tried for. */
+  const seen = useMemo(() => {
+    const node = finding ? g?.byHash.get(finding) : undefined
+    const like = trying && kinds[trying.by]
+    if (!node || !like) return working
+    const kind = TIMELESS[trying.by]
+    const info = { ...like, lines: like.lines.map((l) => withNumber(l, trying.number, kind.who[0])) }
+    return [...working.filter((p) => p.node.h !== finding && !p.info.conquered), placed(node, '', info, 0, layout!.nodes, fixes)]
+  }, [working, finding, trying, kinds, fixes, g, layout])
 
   // Build -> allocation (whenever a build is loaded).
   useEffect(() => {
@@ -442,6 +474,7 @@ export default function TreeEditor() {
     const n = g.byHash.get(h)
     if (!n || n.kind === 'classStart' || n.kind === 'ascStart') return
     if (root === undefined) return setMsg({ kind: 'error', text: 'Pick a class and ascendancy first.' })
+    if (asking === h && n.kind === 'notable' && !isSocket(n)) return setAsking(0)
     // an attribute passive opens its choices; clicking it again refunds it
     if (n.kind === 'attribute' && asking !== h && (alloc.has(h) || pathTo(h, mode, alloc).length)) return setAsking(h)
     // a jewel socket opens the build's jewels
@@ -642,13 +675,13 @@ export default function TreeEditor() {
   /** Passives that jewels in range change, whether you have them yet or not. */
   const changed = useMemo(() => {
     const out = new Map<number, NonNullable<ReturnType<typeof change>>>()
-    if (layout && working.some((p) => p.radius))
+    if (layout && seen.some((p) => p.radius))
       for (const n of layout.nodes) {
-        const c = visible(n) && change(n, display(n), working)
+        const c = visible(n) && change(n, display(n), seen)
         if (c) out.set(n.h, c)
       }
     return out
-  }, [layout, working, attrs, ascId])
+  }, [layout, seen, attrs, ascId])
   const q = query.trim().toLowerCase()
   const matches = useMemo(() => {
     if (!g || q.length < 2) return [] as number[]
@@ -725,13 +758,13 @@ export default function TreeEditor() {
       root,
       roots,
       ascStart: asc?.start,
-      jewels: working,
+      jewels: seen,
       changed,
       lit: asking || hover?.h || 0,
       open: opened,
       art: asc?.name ?? ''
     })
-  }, [layout, g, alloc, attrs, way, losing, hover?.h, asking, matchSet, root, roots, ascId, ready, working, changed, opened, pictures === 1])
+  }, [layout, g, alloc, attrs, way, losing, hover?.h, asking, matchSet, root, roots, ascId, ready, seen, changed, opened, pictures === 1])
   useEffect(() => {
     if (!size.w || !size.h) return
     const id = requestAnimationFrame(() => gl.current?.draw(view, size.w, size.h))
@@ -817,12 +850,50 @@ export default function TreeEditor() {
   const beside = (n: TreeNodeView) => {
     const p = place(n)
     const r = sizeOf(n).frame / view.s + 14
-    const left = p.left + r + 330 < size.w ? p.left + r : Math.max(8, p.left - r - 330)
+    const left = p.left + r + 350 < size.w ? p.left + r : Math.max(8, p.left - r - 350)
     const top = Math.max(8, Math.min(p.top - 60, size.h - 340))
     return { left, top, maxHeight: size.h - top - 8 }
   }
   const an = asked?.kind === 'attribute' ? asked : undefined
   const jn = asked && isSocket(asked) ? asked : undefined
+  const fixing = asked && !an && !jn ? changed.get(asked.h)?.turned : undefined
+  const turnedList = [...changed].flatMap(([h, c]) => (c.turned ? [{ n: g.byHash.get(h)!, c }] : []))
+  /** Names under the changed notables, or above where another name is in the way. */
+  const names = () => {
+    const taken: { x: number; y: number; w: number }[] = []
+    const free = (x: number, y: number, w: number) => taken.every((t) => Math.abs(t.y - y) > 20 || Math.abs(t.x - x) > (t.w + w) / 2)
+    return turnedList.map(({ n, c }) => {
+      const p = place(n)
+      const w = c.name!.length * 7.6 + 12
+      const r = sizeOf(n).frame / view.s
+      const y = free(p.left, p.top + r, w) ? p.top + r - 2 : p.top - r - 24
+      taken.push({ x: p.left, y, w })
+      return <span key={n.h} className={`tl-name ${alloc.has(n.h) ? 'on' : ''}`} style={{ left: p.left, top: y }}>{c.name}</span>
+    })
+  }
+  const correct = async (h: number, to: string) => {
+    const t = fixing?.at.timeless
+    setAsking(0)
+    if (!t) return
+    const r = await window.poe.tree.fix(fixKey(t.by, t.number, fixing!.at.node.h), h, to)
+    if (r.ok) setFixes(r.data)
+    else setMsg({ kind: 'error', text: r.error })
+  }
+  /** Puts a timeless jewel in a socket: the one there gets the new number, or the build gets a new jewel. */
+  const useNumber = async (h: number, by: Faction, number: number, who?: string) => {
+    const there = jewels.find((j) => j.slot === socks.get(h))
+    const same = there?.info?.conquered?.by === by ? there : undefined
+    const text = same ? withNumber(same.text, number, who ?? timelessAt?.timeless?.who ?? TIMELESS[by].who[0]) : TIMELESS[by].text(number, who ?? TIMELESS[by].who[0])
+    const r = await window.poe.tree.setJewel(file, same?.slot ?? '', text)
+    if (!r.ok) return setMsg({ kind: 'error', text: r.error })
+    setFinding(0)
+    if (same) return
+    // only one historic jewel works at a time: the other one leaves its socket
+    const next: Socks = new Map([...socks].filter(([o, s]) => o !== h && !infoOf.get(s)?.conquered))
+    next.set(h, r.data)
+    commit(alloc, ascId, attrs, next)
+    setMsg({ kind: 'info', text: `Added to this build's jewels as ${r.data}, and put in the socket.` })
+  }
   const hn = hover ? g.byHash.get(hover.h) : undefined
   const hc = hn && changed.get(hn.h)
   const hj = hn && isSocket(hn) ? jewels.find((j) => j.slot === socks.get(hn.h)) : undefined
@@ -851,7 +922,8 @@ export default function TreeEditor() {
         onPointerLeave={() => setHover(null)}
         onContextMenu={(e) => {
           const h = nodeAt(e)
-          if (h) refund(h)
+          if (h && changed.get(h)?.turned && !trying) setAsking(asking === h ? 0 : h)
+          else if (h) refund(h)
         }}
       >
         <canvas ref={canvasRef} />
@@ -961,7 +1033,7 @@ export default function TreeEditor() {
               )
             })}
             {alloc.has(an.h) && (
-              <button className="refund" style={{ top: sizeOf(an).frame / view.s + 22 }} onClick={() => refund(an.h)}>
+              <button className="refund btn small" style={{ top: sizeOf(an).frame / view.s + 22 }} onClick={() => refund(an.h)}>
                 Refund
               </button>
             )}
@@ -990,20 +1062,76 @@ export default function TreeEditor() {
               {!jewels.length && <div className="tj-none">No jewels yet. Make or paste them in this build's Gear section, under Jewels.</div>}
             </div>
             <div className="tj-foot">
-              {socks.has(jn.h) && <button onClick={() => pickJewel(jn.h, '')}>Empty the socket</button>}
-              {alloc.has(jn.h) && <button onClick={() => refund(jn.h)}>Refund</button>}
-              {!socks.has(jn.h) && !alloc.has(jn.h) && <button onClick={() => setAsking(0)}>Close</button>}
+              {!jn.asc && jn.granted === undefined && <button className="btn small" onClick={() => (setAsking(0), setFinding(jn.h))}>Find a timeless jewel</button>}
+              {socks.has(jn.h) && <button className="btn small" onClick={() => pickJewel(jn.h, '')}>Empty the socket</button>}
+              {alloc.has(jn.h) && <button className="btn small" onClick={() => refund(jn.h)}>Refund</button>}
+              {!socks.has(jn.h) && !alloc.has(jn.h) && <button className="btn small" onClick={() => setAsking(0)}>Close</button>}
             </div>
           </div>
         )}
 
+        {view.s < 4.2 && <div className="tl-names">{names()}</div>}
+
+        {asked && fixing && (
+          <div className="tree-jewels tl-fix" data-pad-closable ref={pickRef} style={beside(asked)} {...HOLD}>
+            <div className="tj-title">What the game shows here</div>
+            <div className="tj-list">
+              {Object.entries(fixing.at.info.conquered!.notables).sort((a, b) => a[1].name.localeCompare(b[1].name)).map(([id, p]) => (
+                <button key={id} className={id === fixing.id ? 'on' : ''} onClick={() => correct(asked.h, id)}>
+                  <NotableIcon icon={p.icon} />
+                  <span>
+                    <b>{p.name}</b>
+                    {p.stats.map((x) => <em key={x}>{x}</em>)}
+                  </span>
+                </button>
+              ))}
+            </div>
+            <div className="tj-foot">
+              {fixing.fixed && <button className="btn small" onClick={() => correct(asked.h, '')}>As worked out</button>}
+              <button className="btn small" onClick={() => setAsking(0)}>Close</button>
+            </div>
+          </div>
+        )}
+
+        {finding && g.byHash.get(finding) ? (
+          <div className="tl-panel" {...HOLD}>
+            <NumberFinder
+              start={working.find((p) => p.node.h === finding)?.timeless}
+              kinds={kinds}
+              sockets={[...new Set([finding, ...alloc.keys()])].map((h) => g.byHash.get(h)!).filter((n) => n && n.kind === 'jewel' && !n.asc && n.granted === undefined && known(n.h)).map((n) => ({ h: n.h, id: n.id, open: alloc.has(n.h) }))}
+              socket={finding}
+              onSocket={(h) => (setFinding(h), centerOn(h, 2.6))}
+              file={file}
+              around={(by) => {
+                const like = kinds[by] && placed(g.byHash.get(finding)!, '', kinds[by]!, 0, layout.nodes)
+                return like ? layout.nodes.filter((n) => turns(n) && visible(n) && near(like, n)).map((n) => ({ h: n.h, have: alloc.has(n.h) })) : []
+              }}
+              onShow={(by, number) => setTrying(number === null ? null : { by, number })}
+              onUse={(h, by, number, who) => useNumber(h, by, number, who)}
+              onError={(text) => setMsg({ kind: 'error', text })}
+              onClose={() => setFinding(0)}
+            />
+          </div>
+        ) : timelessAt ? (
+          <div className="tl-panel" {...HOLD}>
+            <TimelessList
+              at={timelessAt}
+              list={turnedList.filter(({ n }) => alloc.has(n.h))}
+              onPick={(h) => (centerOn(h), setAsking(h))}
+              onNumber={(n) => useNumber(timelessAt.node.h, timelessAt.timeless!.by, n, timelessAt.timeless!.who)}
+              onFind={() => (setAsking(0), centerOn(timelessAt.node.h, 2.6), setFinding(timelessAt.node.h))}
+            />
+          </div>
+        ) : null}
+
         {hn && hd && hover && !asking && (
           <div className="tree-tip" style={{ left: Math.min(hover.x + 22, size.w - 400), top: Math.max(4, Math.min(hover.y + 22, size.h - 120 - hd.stats.reduce((k, s) => k + s.text.length, hj?.text.length ?? 0) * 0.6 - hd.stats.length * 12 - (hn.flavour ? 60 : 0))) }}>
             <div className={`tip-name h-${hn.asc ? 'ascendancy' : HEAD[hn.kind]}`}>{hd.name}</div>
+            {hc?.turned && <div className="tip-was">was {base!.name}</div>}
             {hd.stats.map((s, i) => (
               <div key={i} className={`tip-stat ${s.from ? 'jewel' : ''}`}>{s.text}</div>
             ))}
-            {hc && <div className="tip-foot">{hc.unknown ? `Conquered by ${hc.by.join(', ')}. What it becomes depends on the jewel's number, which Path of Building can't read yet: shown as it was` : `Changed by ${hc.by.join(', ')}`}</div>}
+            {hc && <div className="tip-foot">{hc.unknown ? `Conquered by ${hc.by.join(', ')}. What it becomes depends on the jewel's number, and this version does not know this socket: shown as it was` : `Changed by ${hc.by.join(', ')}${hc.turned ? (hc.turned.fixed ? ', as you corrected it' : `, number ${hc.turned.at.timeless!.number}`) : ''}`}{hc.turned && !trying && <><br />Not what the game shows? Right-click to correct it</>}</div>}
             {hj && (
               <div className="tip-jewel">
                 <div className={`rar-${(hj.info?.rarity ?? 'rare').toLowerCase()}`}>{hj.info?.name ?? hj.slot}</div>

@@ -1553,15 +1553,14 @@ html.game-cursor.cur-pressed :active { cursor: var(--cur-down) !important; }
 .tree-note { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); max-width: 70%; display: flex; gap: 14px; padding: 6px 16px; background: rgba(0, 0, 0, 0.78); border: 1px solid #3a3020; font-size: 13px; z-index: 4; pointer-events: none; }
 /* attribute choices, fanned out over the passive */
 .tree-pick { position: absolute; width: 0; height: 0; z-index: 6; }
-.tree-pick button { position: absolute; width: 76px; height: 76px; margin: -38px 0 0 -38px; padding: 0; display: grid; place-items: center; border: none; background: url('../assets/game/tree/node-normal.png') center / 100% no-repeat; cursor: var(--cur-hover, pointer); filter: drop-shadow(0 3px 8px #000); }
-.tree-pick button:hover { z-index: 2; background-image: url('../assets/game/tree/node-hover.png'); }
+.tree-pick button:not(.refund) { position: absolute; width: 76px; height: 76px; margin: -38px 0 0 -38px; padding: 0; display: grid; place-items: center; border: none; background: url('../assets/game/tree/node-normal.png') center / 100% no-repeat; cursor: var(--cur-hover, pointer); filter: drop-shadow(0 3px 8px #000); }
+.tree-pick button:not(.refund):hover { z-index: 2; background-image: url('../assets/game/tree/node-hover.png'); }
 .tree-pick button.on { background-image: url('../assets/game/tree/node-active.png'); }
+.tree-pick .refund { position: absolute; transform: translateX(-50%); white-space: nowrap; }
 .tree-pick img { width: 53px; height: 53px; border-radius: 50%; position: relative; z-index: -1; }
-.tree-pick span { position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%); padding: 4px 9px; white-space: nowrap; background: rgba(0, 0, 0, 0.9); border: 1px solid #4a3c26; color: var(--bright); font: 14px var(--head); display: none; }
+.tree-pick span { position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%); padding: 0 6px 2px; white-space: nowrap; border: solid transparent; border-width: 10px; border-image: url('../assets/game/tree/pop-frame.png') 14 fill / 10px stretch; color: var(--bright); font: 14px var(--head); display: none; }
 .tree-pick em { display: block; font: 12px var(--body, inherit); color: #8888ff; }
 .tree-pick button:hover span { display: block; }
-.tree-pick button.refund { width: auto; height: 26px; margin: 0; transform: translateX(-50%); padding: 0 14px; background: rgba(0, 0, 0, 0.88); border: 1px solid #6b4a32; color: #e6a98c; font: 13px var(--head); }
-.tree-pick button.refund:hover { color: #fff; }
 /* tooltip: the game's header for each kind of passive */
 .win .tree-tip { width: 380px; padding-bottom: 10px; background: rgba(0, 0, 0, 0.9); border: none; font-size: 14px; }
 .win .tip-name { height: 44px; padding: 0; margin: 0 0 8px; display: grid; place-items: center; font-variant: normal; font-size: 18px; color: var(--bright); background: none; border: solid transparent; border-width: 0 36px; border-image: url('../assets/game/tree/head-normal.png') 0 71 fill / 0 36px stretch; white-space: nowrap; }
@@ -1647,18 +1646,68 @@ html.game-cursor.cur-pressed :active { cursor: var(--cur-down) !important; }
 .tip-jewel { margin-top: 6px; padding: 6px 12px 0; text-align: center; border-top: 1px solid rgba(180, 143, 85, 0.3); font-family: var(--head); }
 .tip-jewel .tip-stat { font-family: var(--body, inherit); }
 .rar-unique { color: #af6025; } .rar-rare { color: #ffff77; } .rar-magic { color: #8888ff; } .rar-normal { color: #c8c8c8; }
-.tree-jewels { position: absolute; width: 330px; display: flex; flex-direction: column; z-index: 6; background: rgba(0, 0, 0, 0.93); border: 1px solid #4a3c26; box-shadow: 0 8px 24px #000; --win-drag: no; }
-.tj-title { height: 34px; flex: none; display: grid; place-items: center; font: 16px var(--head); color: var(--bright); background: linear-gradient(90deg, transparent, rgba(120, 90, 45, 0.45), transparent); border-bottom: 1px solid #4a3c26; }
-.tj-list { overflow-y: auto; min-height: 0; }
-.tj-list button { width: 100%; display: flex; align-items: center; gap: 10px; padding: 6px 10px; text-align: left; border: none; border-bottom: 1px solid rgba(180, 143, 85, 0.14); background: none; color: #c8c8c8; font: 12px var(--body, inherit); cursor: var(--cur-hover, pointer); }
-.tj-list button:hover { background: rgba(140, 105, 50, 0.28); }
-.tj-list button.on { background: rgba(140, 105, 50, 0.42); box-shadow: inset 3px 0 0 #d9a441; }
-.tj-list button:disabled { opacity: 0.45; cursor: var(--cur, default); }
-.tj-list img { width: 46px; height: 46px; flex: none; }
+.tree-jewels { position: absolute; width: 350px; display: flex; flex-direction: column; z-index: 6; border: solid transparent; border-width: 12px; border-image: url('../assets/game/tree/pop-frame.png') 14 fill / 12px stretch; filter: drop-shadow(0 6px 14px #000); --win-drag: no; }
+.tj-title { flex: none; height: 44px; margin: -18px -10px 6px; display: grid; place-items: center; font: 17px var(--head); color: var(--bright); text-shadow: 0 1px 2px #000; border: solid transparent; border-width: 0 24px; border-image: url('../assets/game/tree/pop-title.png') 0 40 fill / 0 24px stretch; }
+.tj-list { overflow-y: auto; min-height: 0; display: flex; flex-direction: column; gap: 4px; }
+/* the game's list rows: plain, pointed at, chosen */
+.tj-list button { flex: none; width: 100%; display: flex; align-items: center; gap: 10px; padding: 6px 2px 7px; text-align: left; border: solid transparent; border-width: 0 12px 0 8px; border-image: url('../assets/game/shoptab-row.png') 0 26 0 22 fill / 0 12px 0 8px stretch; background: none; color: #c8c8c8; font: 12px var(--body, inherit); text-shadow: 0 1px 2px #000; cursor: var(--cur-hover, pointer); }
+.tj-list button:hover { border-image-source: url('../assets/game/shoptab-row-hover.png'); }
+.tj-list button.on { border-image-source: url('../assets/game/shoptab-row-on.png'); }
+.tj-list button:disabled { opacity: 0.45; border-image-source: url('../assets/game/shoptab-row.png'); cursor: var(--cur, default); }
+.tj-list button > img { width: 54px; height: 54px; padding: 8px; flex: none; object-fit: contain; background: url('../assets/game/inventory/slot.png') center / 100% 100% no-repeat; }
 .tj-list b { display: block; font: 14px var(--head); }
 .tj-list em { display: block; font-style: normal; color: #8888ff; }
 .tj-list i { display: block; font-style: normal; color: #e6a98c; }
 .tj-none { padding: 16px; text-align: center; color: #a59a83; }
-.tj-foot { flex: none; display: flex; justify-content: center; gap: 8px; padding: 7px; }
-.tj-foot button { height: 26px; padding: 0 14px; background: rgba(0, 0, 0, 0.88); border: 1px solid #6b4a32; color: #e6a98c; font: 13px var(--head); cursor: var(--cur-hover, pointer); }
-.tj-foot button:hover { color: #fff; }
+.tj-foot { flex: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 5px 6px; padding: 8px 0 0; }
+.tj-foot .btn { white-space: nowrap; }
+
+/* ---- timeless jewels on the passive tree ---- */
+.tl-names { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.tl-name { position: absolute; transform: translateX(-50%); padding: 3px 30px 4px; white-space: nowrap; font: 14px var(--head); color: #8d8574; text-shadow: 0 1px 2px #000, 0 0 4px #000; background: url('../assets/game/tree/pop-label.png') center / 100% 170% no-repeat; }
+.tl-name.on { color: #fff; }
+.tip-was { margin: -2px 0 6px; text-align: center; font-size: 12px; color: #a59a83; }
+.tl-panel { position: absolute; left: 8px; top: 122px; z-index: 5; width: 350px; max-height: calc(100% - 180px); display: flex; flex-direction: column; border: solid transparent; border-width: 12px; border-image: url('../assets/game/tree/pop-frame.png') 14 fill / 12px stretch; filter: drop-shadow(0 6px 14px #000); color: #c8c8c8; font: 12px var(--body, inherit); cursor: var(--cur, default); --win-drag: no; }
+/* the title bar covers the frame's top edge: its gold line on the edge, its sides on the frame's */
+.tl-title { flex: none; height: 44px; margin: -18px -10px 4px; display: flex; align-items: center; justify-content: center; gap: 10px; font: 17px var(--head); color: var(--bright); text-shadow: 0 1px 2px #000; border: solid transparent; border-width: 0 24px; border-image: url('../assets/game/tree/pop-title.png') 0 40 fill / 0 24px stretch; }
+.tl-title img { width: 34px; height: 34px; }
+.tl-head { flex: none; padding: 0; border: none; background: none; cursor: var(--cur-hover, pointer); }
+.tl-close { z-index: 2; right: 1px; top: -10px; width: 28px; height: 28px; }
+.tl-list { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; }
+.tl-list h4 { margin: 0; padding: 4px 6px 0; text-align: center; font: 14px var(--head); color: #d8b56d; }
+.tl-row, .tl-found { flex: none; padding: 5px 4px 9px; background: url('../assets/game/tree/separator.png') center bottom / 100% 7px no-repeat; }
+.tl-row { display: flex; align-items: center; gap: 10px; text-align: left; border: none; color: inherit; font: inherit; cursor: var(--cur-hover, pointer); }
+.tl-row:hover b, .tl-hit:hover b { color: #ffe9b8; }
+.tl-row b { display: block; font: 15px var(--head); color: #fff; }
+.tl-row s, .tl-hit s { display: block; text-decoration: none; font: 12px var(--head); color: #a59a83; }
+.tl-row em, .tl-hit em { display: block; font-style: normal; color: #8888ff; }
+.tl-icon { position: relative; flex: none; display: inline-block; }
+.tl-icon i { position: absolute; border-radius: 50%; background-color: #000; background-repeat: no-repeat; }
+.tl-icon img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.tl-foot, .tl-two { flex: none; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; padding: 3px 0; }
+.tl-num { width: 92px; text-align: center; }
+.tl-check { display: flex; align-items: center; justify-content: center; gap: 8px; font: 13px var(--head); color: #c8bfae; }
+.tl-want { flex: none; height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 4px; background: none; border: solid transparent; border-width: 0 10px; border-image: url('../assets/game/plate.png') 0 12 fill / 0 10px stretch; color: #fff; font: 14px var(--head); text-align: left; cursor: var(--cur-hover, pointer); }
+.tl-want span:nth-child(2) { flex: 1; }
+.tl-want > i { width: 18px; height: 18px; background: url('../assets/game/clear.png') center / contain no-repeat; }
+.tl-want:hover > i { background-image: url('../assets/game/clear-hover.png'); }
+.tl-note { flex: none; padding: 4px 8px; text-align: center; color: #a59a83; }
+.tl-found { display: flex; align-items: center; gap: 6px; }
+.tl-found.on { background: url('../assets/game/tree/separator.png') center bottom / 100% 7px no-repeat, linear-gradient(90deg, transparent, rgba(217, 164, 65, 0.28), transparent); }
+.tl-hit { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 0; border: none; background: none; color: inherit; font: inherit; text-align: left; cursor: var(--cur-hover, pointer); }
+.tl-hit b { flex: none; width: 54px; text-align: center; font: 18px var(--head); color: #ffe08a; }
+.tl-hit u { display: block; text-decoration: none; color: #fff; }
+.tl-do { flex: none; display: flex; flex-direction: column; gap: 3px; }
+.tl-fix .tl-icon { margin: 0 1px; }
+.gd-timeless { display: flex; justify-content: center; gap: 30px; padding: 6px 0 2px; }
+.gd-timeless button { padding: 0; border: none; background: none; text-align: center; font: 15px var(--head); opacity: 0.6; cursor: var(--cur-hover, pointer); }
+.gd-timeless button:hover { opacity: 0.85; }
+.gd-timeless button.on { opacity: 1; }
+.gd-timeless button.on > span { filter: drop-shadow(0 0 7px #d9a441); }
+.gd-timeless span { position: relative; display: block; width: 104px; height: 104px; margin: 0 auto 4px; background: center / 100% 100% no-repeat; }
+.gd-timeless img { position: absolute; inset: 17%; width: 66%; height: 66%; object-fit: contain; }
+.gd-timeless b { font-weight: 400; }
+.gd-grid.two { grid-template-columns: 1fr 1fr; }
+.tl-list .gs-opt { flex-direction: column; align-items: stretch; justify-content: center; gap: 0; }
+.tl-list .gs-opt > span:first-child { flex: none; color: #fff; }
+.tl-list .gs-opt .gs-note { flex: none; white-space: normal; font: 12px var(--body, inherit); color: #8888ff; }

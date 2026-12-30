@@ -1,6 +1,7 @@
 // What socketed jewels do to the passives around them, worked out the way Path of Building does it
 // (its ModParser and CalcSetup), so the tree shows what the simulator counts.
 import { isSocket } from '../../../shared/jewels'
+import { fixKey, hidden, known, pick, timelessOf, turns, type Timeless, type TimelessFixes } from '../../../shared/timeless'
 import type { JewelInfo, TreeNodeView } from '../../../shared/types'
 
 const ART = import.meta.glob('../assets/game/tree/jewel/*.png', { eager: true, query: '?url', import: 'default' }) as Record<string, string>
@@ -25,15 +26,23 @@ export interface Placed {
   slot: string
   info: JewelInfo
   radius?: { inner: number; outer: number }
+  timeless?: Timeless & { turn: (passive: number) => { id: string; fixed: boolean } }
   centres: TreeNodeView[] // what the radius is around: the socket, or keystones a jewel names
 }
-export function place(node: TreeNodeView, slot: string, info: JewelInfo, wider: number, nodes: TreeNodeView[]): Placed {
+export function place(node: TreeNodeView, slot: string, info: JewelInfo, wider: number, nodes: TreeNodeView[], fixes: TimelessFixes = {}): Placed {
   // sockets nothing leads to, and the Lich's, have no surroundings
   const around = info.around && new Set(info.around)
   const centres = around ? nodes.filter((n) => n.kind === 'keystone' && !n.asc && around.has(n.name.toLowerCase())) : [node]
   const r = !around && (node.granted !== undefined || node.asc) ? undefined : info.radius
   const k = r && info.subType === 'Radius' && info.rarity !== 'UNIQUE' ? 1 + wider / 100 : 1
-  return { node, slot, info, centres, radius: r && { inner: r.inner * k, outer: r.outer * k } }
+  const t = info.conquered ? timelessOf(info.lines.join('\n')) : null
+  let timeless: Placed['timeless']
+  if (t && known(node.h)) {
+    const own = fixes[fixKey(t.by, t.number, node.h)] ?? {}
+    const hid = hidden(t.by, t.number, node.h)
+    timeless = { ...t, turn: (h) => (own[h] ? { id: own[h], fixed: true } : { id: pick(t.by, hid, h), fixed: false }) }
+  }
+  return { node, slot, info, centres, timeless, radius: r && { inner: r.inner * k, outer: r.outer * k } }
 }
 export function near(p: Placed, n: TreeNodeView): boolean {
   if (!p.radius || n.asc || n.h === p.node.h || n.granted !== undefined) return false
@@ -44,6 +53,9 @@ export function near(p: Placed, n: TreeNodeView): boolean {
   })
 }
 
+/** "Art/…/KalguuranStrNotable.dds" -> the name in our atlas. */
+export const iconName = (path: string): string => path.split('/').pop()!.replace(/\.dds$/, '')
+
 /** A passive as jewels leave it. */
 export interface Changed {
   name?: string
@@ -51,7 +63,8 @@ export interface Changed {
   lines: { text: string; from: boolean }[] // from: added or changed by a jewel
   by: string[]
   kind: string // the first jewel's picture, for its colour
-  unknown?: boolean // conquered, but what it becomes depends on the jewel's number
+  unknown?: boolean // conquered, but this version doesn't know the socket's number
+  turned?: { id: string; fixed: boolean; at: Placed } // a notable a timeless jewel made another one of
 }
 
 const num = /\d+(?:\.\d+)?/
@@ -84,10 +97,12 @@ export function change(n: TreeNodeView, own: { name: string; stats: string[] }, 
   for (const p of on) {
     const c = p.info.conquered
     if (!c) continue
-    const to = n.kind === 'keystone' ? c.keystone : n.kind === 'normal' ? c.small : undefined
+    const turn = turns(n) ? p.timeless?.turn(n.h) : undefined
+    const to = turn ? c.notables[turn.id] : n.kind === 'keystone' ? c.keystone : n.kind === 'normal' ? c.small : undefined
+    if (turn && to) out.turned = { ...turn, at: p }
     if (to) {
       out.name = to.name
-      out.icon = to.icon.split('/').pop()!.replace(/\.dds$/, '')
+      out.icon = iconName(to.icon)
       stats = to.stats
     } else if (n.kind === 'attribute' && c.attribute) added.push(c.attribute)
     else if (n.kind === 'attribute') continue
@@ -97,7 +112,7 @@ export function change(n: TreeNodeView, own: { name: string; stats: string[] }, 
   let inc = 0
   for (const p of on)
     for (const l of p.info.lines) {
-      const also = /^(Small|Notable|Attribute) Passive Skills in Radius also grant (.+)$/i.exec(l)
+      const also = /^(Small|Notable|Attribute) Passive Skills in Radius also grant (.+)$/i.exec(l) ?? /^Conquered (Small|Notable|Attribute) Passive Skills also grant (.+)$/i.exec(l)
       const eff = /^(\d+)% (increased|reduced) Effect of (Small|Notable) Passive Skills in Radius$/i.exec(l)
       const which = (also?.[1] ?? eff?.[3])?.toLowerCase()
       if (!which || !KIND[which](n)) continue

@@ -63,6 +63,12 @@ export async function ready(): Promise<void> {
   await loading
 }
 
+/** The ids of explicit stats whose text starts with this line (some entries carry the item's next lines too). */
+export function idsOf(line: string): string[] {
+  const key = normalise(line)
+  return [...(index?.get('Explicit') ?? [])].filter(([text]) => text === key || text.startsWith(key + ' ')).map(([, id]) => id)
+}
+
 /** "+45 to maximum Life (implicit)" -> { id, kind, value: 45 }. Lines with no trade stat give null. */
 export function matchStat(line: string): { id: string; kind: string; value?: number } | null {
   if (!index) return null
