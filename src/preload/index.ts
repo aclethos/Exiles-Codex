@@ -19,6 +19,8 @@ const EVENTS: PoeEvent[] = [
   'overlay:shown',
   'holdings:changed',
   'builds:imported',
+  'hideouts:changed',
+  'hideouts:imported',
   'game:state',
   'game:whisper',
   'session:changed',
@@ -121,6 +123,15 @@ const api: PoeApi = {
     snapshot: call('session:snapshot'),
     clear: call('session:clear')
   } as PoeApi['session'],
+  hideouts: {
+    list: call('hideouts:list'),
+    waiting: call('hideouts:waiting'),
+    importUrl: call('hideouts:importUrl'),
+    importData: call('hideouts:importData'),
+    importDownload: call('hideouts:importDownload'),
+    remove: call('hideouts:remove'),
+    openSite: call('hideouts:openSite')
+  } as PoeApi['hideouts'],
   campaign: { progress: call('campaign:progress'), toggle: call('campaign:toggle') } as PoeApi['campaign'],
   price: {
     current: call('price:current'),

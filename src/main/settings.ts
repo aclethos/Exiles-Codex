@@ -22,6 +22,7 @@ function defaults(): StoredSettings {
     gamepadGameBar: true,
     gamepadPriceCheck: true,
     importDownloads: false,
+    importHideouts: true,
     league: '', // empty = current softcore challenge league, resolved from poe.ninja
     accountName: '',
     gameDocsDir: (process.platform === 'linux' && protonGameDocs()) || join(app.getPath('documents'), 'My Games', 'Path of Exile 2'),

@@ -99,6 +99,7 @@ Every overwrite or delete first copies the old file to `%APPDATA%\exiles-codex\b
 | Stash price overlay (labels on the stash grid, click-through when locked) | No data source: item positions came from the retired browser extension |
 | Trade whisper cards (buttons copy /invite, /tradewith and replies to paste) | Working |
 | Session tracker (maps, time in maps, stash change per hour) | Working |
+| Hideouts (Play tab): paste a link from pathofhideouts.com or hideoutshowcase.com, drop a `.hideout` file, or download one in the browser; the layout goes into the game's folder, ready for the game's own Import | One file per link you paste, fetched as `exiles-codex`. Shows the hideout a layout needs and its decorations |
 | Campaign bonus checklist per character (Acts 1-6, 1.0) | Working, ticks are manual; the current zone is highlighted |
 
 ## poe.ninja API (confirmed 2026-12-19)
