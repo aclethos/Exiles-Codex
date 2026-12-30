@@ -18,6 +18,7 @@ import { crashLogFile, crashLogStatus, logProblem } from './crashLog'
 import * as builds from './services/builds'
 import * as importer from './services/buildImport'
 import * as filters from './services/filters'
+import * as hideouts from './services/hideouts'
 import * as ninja from './services/ninja'
 import { castles } from './services/castles'
 import { gameCursor } from './services/gameCursor'
@@ -281,6 +282,14 @@ export function registerIpc(opts: IpcOptions): () => void {
   handle('session:snapshot', () => session.takeSnapshot())
   handle('session:clear', () => session.clear())
 
+  handle('hideouts:list', () => hideouts.listHideouts())
+  handle('hideouts:waiting', () => hideouts.waitingInDownloads())
+  handle('hideouts:importUrl', (url: string) => hideouts.importUrl(String(url)))
+  handle('hideouts:importData', (name: string, data: Uint8Array) => hideouts.importHideout(String(name), Buffer.from(data)))
+  handle('hideouts:importDownload', (file: string) => hideouts.importDownload(file))
+  handle('hideouts:remove', (file: string) => hideouts.removeHideout(file))
+  handle('hideouts:openSite', (site: string) => hideouts.openSite(site))
+
   handle('campaign:progress', (c?: string) => campaign.progress(c ?? gameLog.state.character ?? ''))
   handle('campaign:toggle', (c: string, id: string) => {
     const r = campaign.toggle(String(c ?? ''), id)
@@ -394,7 +403,12 @@ export function registerIpc(opts: IpcOptions): () => void {
   // Live refresh: tell the UI when files change on disk (edited by the game, an editor, or us).
   const stopBuilds = builds.watchBuilds(() => emit('builds:changed'))
   const stopFilters = filters.watchFilters(() => emit('filters:changed'))
+  const stopHideouts = hideouts.watchHideouts(
+    () => emit('hideouts:changed'),
+    (r) => emit('hideouts:imported', r)
+  )
   return () => {
+    stopHideouts()
     gameLog.stop()
     clearInterval(clipTimer)
     stopDownloads?.()

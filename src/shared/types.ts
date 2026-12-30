@@ -392,12 +392,28 @@ export interface CrashLogStatus {
   last?: { at: string; what: string }
 }
 
+// ---- Hideout layouts (.hideout files) ----
+export interface HideoutSummary {
+  file: string
+  name: string
+  mtime: number
+  base: string // the hideout it was made in; the game only imports it there
+  music?: string
+  decorations: { name: string; count: number }[]
+  total: number
+  error?: string
+}
+export interface HideoutImport extends HideoutSummary {
+  already?: boolean // the same layout was there before
+}
+
 // ---- Settings (public view: secrets are never sent to the renderer) ----
 export interface Settings {
   hotkey: string // opens and closes the overlay, anywhere
   keys: Partial<Keys> // the app's other keys, where changed (shared/binds.ts)
   padButtons: Partial<PadBinds> // controller buttons, where changed
   hideOnBlur: boolean
+  importHideouts: boolean // copy .hideout files that land in Downloads into the game's folder
   importDownloads: boolean // copy .build files that land in Downloads into BuildPlanner
   league: string
   accountName: string
@@ -758,6 +774,8 @@ export type PoeEvent =
   | 'pad:state' // payload: PadState, to the window the controller drives
   | 'pad:captured' // payload: PadControl, the button Quick set was waiting for
   | 'pad:status' // payload: { connected, active }
+  | 'hideouts:changed'
+  | 'hideouts:imported' // payload: HideoutImport or { error }, from the Downloads watcher
   | 'builds:imported' // payload: { name } or { error }, from the Downloads watcher
 
 /** Quick skills / Quick gear: items copied in game go into a build until Done. */
@@ -890,6 +908,15 @@ export interface PoeApi {
     stop(): Promise<Result<SessionInfo>>
     snapshot(): Promise<Result<SessionInfo>>
     clear(): Promise<Result<SessionInfo>>
+  }
+  hideouts: {
+    list(): Promise<Result<HideoutSummary[]>>
+    waiting(): Promise<Result<HideoutSummary[]>>
+    importUrl(url: string): Promise<Result<HideoutImport>>
+    importData(name: string, data: Uint8Array): Promise<Result<HideoutImport>>
+    importDownload(file: string): Promise<Result<HideoutImport>>
+    remove(file: string): Promise<Result<void>>
+    openSite(site: 'pathofhideouts' | 'hideoutshowcase'): Promise<Result<void>>
   }
   campaign: {
     progress(character?: string): Promise<Result<CampaignProgress>>

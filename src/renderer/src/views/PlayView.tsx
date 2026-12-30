@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { ago, money, useLoad } from '../lib'
 import { Empty, Notice, Section, StatRow } from '../components/Ui'
+import { HideoutsSection } from './Hideouts'
 import { CAMPAIGN, actOfArea, zoneMatches } from '../../../shared/campaign'
 import { replies } from '../float/whisperReplies'
 import { DEFAULT_DANGER, WAYSTONE_MODS, modGroup } from '../../../shared/waystoneMods'
@@ -64,6 +65,7 @@ export default function PlayView() {
       <SessionSection />
       <ToolsSection />
       <WhispersSection />
+      <HideoutsSection />
       <CampaignSection zone={g?.zone} areaId={g?.areaId} character={g?.character} />
     </div>
   )
