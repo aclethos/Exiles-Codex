@@ -2,6 +2,7 @@
 
 import type { LabelStyle } from './filterModel'
 import type { Keys, PadBinds } from './binds'
+import type { BestJewels, Faction, Goal, Power, TimelessFixes } from './timeless'
 export type Result<T> = { ok: true; data: T } | { ok: false; error: string }
 
 // ---- .build files (BuildPlanner folder). Format observed from Mobalytics exports. ----
@@ -77,7 +78,7 @@ export interface JewelInfo {
   free?: boolean // passives in the radius need no connection (Controlled Metamorphosis)
   around?: string[] // keystones (lower case) the radius is around, instead of the socket (From Nothing)
   start?: string // class whose starting point it opens (Split Personality)
-  conquered?: { by: 'kalguur' | 'abyss'; keystone?: JewelPassive; small?: JewelPassive; attribute?: string }
+  conquered?: { by: 'kalguur' | 'abyss'; keystone?: JewelPassive; small?: JewelPassive; attribute?: string; notables: Record<string, JewelPassive> } // notables: every one a notable can become, by id
 }
 export interface JewelPassive {
   name: string
@@ -757,6 +758,7 @@ export type PoeEvent =
   | 'tree:saved'
   | 'tree:draft'
   | 'sim:changed'
+  | 'timeless:changed' // a correction, or a build's jewel changed from the tree window (payload: { file? })
   | 'filters:changed'
   | 'filters:closed' // an editor window closed
   | 'skills:closed'
@@ -814,6 +816,18 @@ export interface PoeApi {
     save(file: string, build: BuildFile, attributes: Record<string, string>, sockets: Record<string, string>): Promise<Result<{ file: string }>>
     /** Unsaved changes, so the simulator can count them (null when there are none). Nothing is written. */
     draft(file: string, draft: { ascendancy: string; passives: { id: string; weapon_set?: number }[]; attributes: Record<string, string>; sockets: Record<string, string> } | null): Promise<Result<void>>
+    /** Timeless jewels: what the player saw in game where the calculation differs. */
+    fixes(): Promise<Result<TimelessFixes>>
+    /** Adds a correction; '' goes back to the calculation. */
+    fix(key: string, passive: number, to: string): Promise<Result<TimelessFixes>>
+    /** Changes a jewel in the build's gear, or adds one ('' as slot): the slot it is in. */
+    setJewel(file: string, slot: string, text: string): Promise<Result<string>>
+    /** The build's DPS and EHP now, or with this jewel in that socket (passive id). Nothing is saved. */
+    tryJewel(file: string, socket: string, text: string): Promise<Result<Power>>
+    /** The timeless jewels of a kind that give the build the most in one of its sockets (passive id). */
+    bestJewels(file: string, socket: string, by: Faction, goal: Goal, who?: string): Promise<Result<BestJewels>>
+    /** The trade site, searching for timeless jewels with this number, and one name if given. */
+    tradeTimeless(by: 'kalguur' | 'abyss', number: number, who?: string): Promise<Result<void>>
     /** Opens the passive tree editor window for a build file; beside: next to the panel, which stays open. */
     open(file: string, beside?: boolean): Promise<Result<void>>
   }

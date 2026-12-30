@@ -78,6 +78,7 @@ function Inflate() return nil end
 -- line that is no longer there is left alone:
 --  - a passive takes only the first of several jewels whose circles overlap
 --  - after a jewel changed, the first passive is worked out with the old one
+-- Timeless jewels leave notables as they are: companion_turned has what each becomes, worked out by the companion.
 -- Affinities (Pale Sovereign's Demand) go by modifier tags, which a plain Ctrl+C leaves out: see companion_tags.
 local fixes = {
   ["Modules/CalcSetup.lua"] = {
@@ -87,7 +88,20 @@ local fixes = {
     { "modList:CopyList(cache.notableModList)\n\t\t\t\tend\n\t\t\t\tbreak\n", "modList:CopyList(cache.notableModList)\n\t\t\t\tend\n" },
     { "ipairs(modLine.modTags or { })", "ipairs(companion_tags(modLine, item))" },
   },
+  ["Classes/PassiveSpec.lua"] = {
+    { "node.conqueredBy = item.jewelData.conqueredBy\n", "node.conqueredBy, node.companionSocket = item.jewelData.conqueredBy, nodeId\n" },
+    { 'if node.type == "Notable" then\n\t\t\t\t-- todo: update once we get seed data\n', 'if node.type == "Notable" then\n\t\t\t\tlocal turned = companion_turned(self, node)\n\t\t\t\tif turned then self:ReplaceNode(node, turned) end\n' },
+  },
 }
+-- req.timeless: "kalguur:4321:38615" (jewel, number, socket) -> passive -> the notable it becomes
+local timeless = {}
+function companion_turned(spec, node)
+  local by = node.conqueredBy
+  local list = by.conqueror and timeless[string.format("%s:%d:%d", by.conqueror.type, by.id, node.companionSocket or 0)]
+  local id = list and list[tostring(node.id)]
+  if not id then return nil end
+  for _, n in ipairs(spec.tree.legion.nodes) do if n.id == id then return n end end
+end
 companion_fixes = {} -- how often each was found, for the self-test
 local function loadFile(fileName)
   local list = fixes[fileName]
@@ -168,6 +182,7 @@ function handlers.version()
 end
 
 function handlers.loadXml(req)
+  timeless = req.timeless or {}
   loadXml(req.xml, req.name)
   local res = handlers.scan(tonumber(req.mainSkill) or tonumber(build.mainSocketGroup), req.buffs)
   res.warnings = {}
@@ -268,6 +283,7 @@ end
 -- req = { name, level, className, ascendancy, passives = {{id, weapon_set}}, skills = {{id, level, quality,
 --         supports = {{id, level, quality}}}}, items = {{slot, text}}, mainSkill }
 function handlers.simulate(req)
+  timeless = req.timeless or {}
   main:SetMode("BUILD", false, req.name or "Companion")
   frame()
   build = main.modes["BUILD"]
@@ -553,7 +569,10 @@ function handlers.jewels(req)
       end
       local by = jd.conqueredBy and jd.conqueredBy.conqueror
       if by then
-        j.conquered = { by = by.type, keystone = legionNode(by.type .. "_keystone_" .. by.id) }
+        j.conquered = { by = by.type, keystone = legionNode(by.type .. "_keystone_" .. by.id), notables = {} }
+        for _, n in ipairs(build.spec.tree.legion.nodes) do
+          if n.id:find(by.type .. "_notable", 1, true) == 1 then j.conquered.notables[n.id] = { name = n.dn, stats = n.sd, icon = n.icon } end
+        end
         if by.type == "abyss" then
           j.conquered.small = legionNode("abyss_small_tribute")
           j.conquered.attribute = "+3 to Tribute"
@@ -680,6 +699,45 @@ function handlers.scan(want, wanted)
   local res = handlers.stats()
   for i, sk in ipairs(res.skills) do sk.dps = per[i]; sk.problem = why[i]; sk.enabled = wasOn[i] end
   res.buffs = offer
+  return res
+end
+
+-- A build with a timeless jewel in it, worked out with other notables than that jewel gives. req is simulate's, and
+-- each = { notable ids }: what one passive is worth as each of them, the other changed ones giving nothing
+-- sets = { { [passive] = notable id } }: every changed passive at once
+function handlers.timelessSets(req)
+  handlers.simulate(req)
+  local spec = build.spec
+  local legion = {}
+  for _, n in ipairs(spec.tree.legion.nodes) do legion[n.id] = n end
+  local turned, removed, keystones = {}, {}, 0
+  for _, node in pairs(spec.allocNodes) do
+    if node.conqueredBy and node.type == "Notable" then
+      turned[#turned + 1] = node
+      removed[node] = true
+    elseif node.conqueredBy and node.type == "Keystone" then keystones = keystones + 1 end
+  end
+  table.sort(turned, function(a, b) return a.id < b.id end)
+  local res = { passives = {}, keystones = keystones, each = {}, sets = {} }
+  for i, node in ipairs(turned) do res.passives[i] = node.id end
+  if #turned == 0 then return res end
+  local calc = build.calcsTab.calcs.getMiscCalculator(build)
+  local function try(set)
+    local add = {}
+    for _, node in ipairs(turned) do
+      local to = legion[set[tostring(node.id)] or ""]
+      if to then add[setmetatable({ dn = to.dn, sd = to.sd, mods = to.mods, modKey = to.modKey, modList = to.modList, keystoneMod = to.keystoneMod }, { __index = node })] = true end
+    end
+    local o = calc({ addNodes = add, removeNodes = removed }, false)
+    return { dps = tonumber(o.CombinedDPS) or tonumber(o.TotalDPS) or 0, ehp = tonumber(o.TotalEHP) or 0 }
+  end
+  local first = turned[1]
+  for _, node in ipairs(turned) do if (node.allocMode or 0) == 0 then first = node break end end
+  if req.each then
+    res.none = try({})
+    for i, id in ipairs(req.each) do res.each[i] = try({ [tostring(first.id)] = id }) end
+  end
+  for i, set in ipairs(req.sets or {}) do res.sets[i] = try(set) end
   return res
 end
 

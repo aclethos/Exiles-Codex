@@ -13,6 +13,7 @@ const EVENTS: PoeEvent[] = [
   'tree:saved',
   'tree:draft',
   'sim:changed',
+  'timeless:changed',
   'filters:changed',
   'filters:closed',
   'skills:closed',
@@ -94,7 +95,7 @@ const api: PoeApi = {
   } as PoeApi['filters'],
   castles: { get: call('castles:get') } as PoeApi['castles'],
   ninja: { leagues: call('ninja:leagues'), categories: call('ninja:categories'), category: call('ninja:category') } as PoeApi['ninja'],
-  tree: { layout: call('tree:layout'), open: call('tree:open'), attributes: call('tree:attributes'), save: call('tree:save'), draft: call('tree:draft'), jewels: call('tree:jewels'), jewelInfo: call('tree:jewelInfo') } as PoeApi['tree'],
+  tree: { layout: call('tree:layout'), open: call('tree:open'), attributes: call('tree:attributes'), save: call('tree:save'), draft: call('tree:draft'), jewels: call('tree:jewels'), jewelInfo: call('tree:jewelInfo'), fixes: call('tree:fixes'), fix: call('tree:fix'), setJewel: call('tree:setJewel'), tryJewel: call('tree:tryJewel'), bestJewels: call('tree:bestJewels'), tradeTimeless: call('tree:tradeTimeless') } as PoeApi['tree'],
   gems: { data: call('gems:data') } as PoeApi['gems'],
   skills: { open: call('skills:open'), book: call('skills:book'), connect: call('skills:connect') } as PoeApi['skills'],
   holdings: {

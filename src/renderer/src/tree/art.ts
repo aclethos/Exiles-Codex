@@ -25,6 +25,14 @@ const FRAMES: Record<string, [string, string, string]> = {
   ascStart: ['AscendancyMiddle', 'AscendancyMiddle', 'AscendancyMiddle']
 }
 
+/** A changed passive's icon, for the page itself: where it is in the jewels picture. */
+export function turnedIcon(name: string, size: number): { backgroundImage: string; backgroundSize: string; backgroundPosition: string } | undefined {
+  const at = atlas.jewels[name]
+  if (!at) return undefined
+  const k = size / at[2]
+  return { backgroundImage: `url(${jewelsUrl})`, backgroundSize: `${SIZE.jewels[0] * k}px auto`, backgroundPosition: `${-at[0] * k}px ${-at[1] * k}px` }
+}
+
 /** Half widths of a passive's icon and frame. */
 export function sizeOf(n: TreeNodeView): { icon: number; frame: number } {
   if (n.socket) return { icon: 0, frame: 100 }
@@ -149,6 +157,7 @@ export function drawScene(gl: TreeGl, s: Scene): void {
   }
 
   const icons = new Quads('icons', ...SIZE.icons)
+  const turnedIcons = new Quads('jewels', ...SIZE.jewels)
   const frames = new Quads('frames', ...SIZE.frames)
   const halo = new Quads('frames', ...SIZE.frames)
   const glow = new Quads('frames', ...SIZE.frames, 'ring')
@@ -164,7 +173,7 @@ export function drawScene(gl: TreeGl, s: Scene): void {
     const lit = on || way || n.h === s.hover
     const jewel = s.changed.get(n.h)
     const turned = jewel?.icon && atlas.jewels[jewel.icon]
-    if (turned) gems.rect(n.x, n.y, size.icon, size.icon, turned, lit ? WHITE : [0.5, 0.5, 0.5, 1], lit ? 1 : 0.55)
+    if (turned) turnedIcons.rect(n.x, n.y, size.icon, size.icon, turned, lit ? WHITE : [0.5, 0.5, 0.5, 1], lit ? 1 : 0.55)
     if (jewel) {
       const m = size.frame * 1.45
       const c = JEWEL_TINT[jewel.kind] ?? [0.86, 0.97, 1, 1]
@@ -181,5 +190,5 @@ export function drawScene(gl: TreeGl, s: Scene): void {
       glow.shape([[n.x, n.y, ix, iy, -m, -m], [n.x, n.y, ix + w, iy, m, -m], [n.x, n.y, ix + w, iy + h, m, m], [n.x, n.y, ix, iy + h, -m, m]])
     }
   }
-  gl.scene([art, ringOn, ring, fx, circles, linesOff, linesOn, halo, icons, frames, gems, glow])
+  gl.scene([art, ringOn, ring, fx, circles, linesOff, linesOn, halo, icons, turnedIcons, frames, gems, glow])
 }

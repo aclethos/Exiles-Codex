@@ -30,6 +30,7 @@ import { connectVideo } from './skills/window'
 import { gemData } from './services/gems'
 import { getCategories, setCategories } from './services/buildCategories'
 import * as sim from './services/dpsSim'
+import * as timeless from './services/timeless'
 import type { SimFile } from '../shared/types'
 import * as filterLadder from './services/filterLadder'
 import { itemBases } from './services/itemBases'
@@ -209,6 +210,21 @@ export function registerIpc(opts: IpcOptions): () => void {
   })
   handle('tree:jewels', (file: string) => sim.buildJewels(file))
   handle('tree:jewelInfo', (texts: string[]) => sim.jewelInfo(Array.isArray(texts) ? texts : []))
+  handle('tree:fixes', () => timeless.fixes())
+  handle('tree:fix', (key: string, passive: number, to: string) => {
+    const r = timeless.fix(String(key), Number(passive), String(to ?? ''))
+    emit('timeless:changed', {})
+    return r
+  })
+  handle('tree:setJewel', (file: string, slot: string, text: string) => {
+    const r = sim.setJewel(file, String(slot ?? ''), String(text ?? ''))
+    emit('sim:changed', { file })
+    emit('timeless:changed', { file })
+    return r
+  })
+  handle('tree:tryJewel', (file: string, socket: string, text: string) => sim.tryJewel(file, String(socket), String(text ?? '')))
+  handle('tree:bestJewels', (file: string, socket: string, by: 'kalguur' | 'abyss', goal: 'dps' | 'ehp' | 'both', who?: string) => sim.bestJewels(file, String(socket), by, goal, who))
+  handle('tree:tradeTimeless', (by: 'kalguur' | 'abyss', number: number, who?: string) => timeless.openTrade(by, Number(number), who))
   handle('gems:data', () => gemData())
   handle('skills:open', () => opts.openSkills())
   handle('skills:book', () => skillBook())

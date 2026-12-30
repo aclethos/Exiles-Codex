@@ -9,6 +9,8 @@ import { buildsDir, readBuild } from './builds'
 import { backup, safeName } from './fsutil'
 import { pob } from '../pob/engine'
 import { grantedSockets, isJewelSlot, isSocket, jewelNumber, voicesOf } from '../../shared/jewels'
+import { fixKey, gain, known, outcomes, rankNumbers, TIMELESS, timelessOf, turned, turns, type BestJewel, type BestJewels, type Faction, type Goal, type Power } from '../../shared/timeless'
+import { fixes } from './timeless'
 import { treeLayout } from './treeLayout'
 import { SIM_SLOTS, type AffinityInfo, type BuildJewels, type JewelInfo, type SimBase, type SimFile, type SimItemCheck, type SimModGroup, type SimResult, type SimSpirit, type SimUnique } from '../../shared/types'
 
@@ -124,12 +126,100 @@ export function setDraft(buildFile: string, draft: TreeDraft | null): boolean {
   return true
 }
 
+/** What timeless jewels turn notables into, for the engine: "kalguur:4321:38615" -> passive -> notable. */
+async function timelessIn(jewels: { socket: number; text: string }[]): Promise<Record<string, Record<string, string>>> {
+  const found = jewels.flatMap((j) => {
+    const t = timelessOf(j.text)
+    return t ? [{ t, socket: j.socket }] : []
+  })
+  if (!found.length) return {}
+  const notables = (await treeLayout()).nodes.filter(turns).map((n) => n.h)
+  return Object.fromEntries(found.map(({ t, socket }) => [fixKey(t.by, t.number, socket), turned(t, socket, notables, fixes())]))
+}
+/** Socketed jewels of a Path of Building build, whichever of its trees they are in. */
+function jewelsInXml(xml: string): { socket: number; text: string }[] {
+  if (!/songworthy deeds|Glorifying the defilement/i.test(xml)) return []
+  const texts = new Map([...xml.matchAll(/<Item\b[^>]*\bid="(\d+)"[^>]*>([\s\S]*?)<\/Item>/g)].map((m) => [m[1], m[2]]))
+  return [...xml.matchAll(/<Socket\b[^>]*>/g)].flatMap(([tag]) => {
+    const text = texts.get(/\bitemId="(\d+)"/.exec(tag)?.[1] ?? '')
+    const socket = Number(/\bnodeId="(\d+)"/.exec(tag)?.[1])
+    return text && socket ? [{ socket, text }] : []
+  })
+}
+
+const power = (r: Raw): Power => ({ dps: r.stats.CombinedDPS ?? r.stats.TotalDPS ?? 0, ehp: r.stats.TotalEHP ?? 0 })
+/** The engine's request for a build, with a jewel tried in a socket. Nothing is saved. */
+async function withJewel(buildFile: string, socket: string, text: string) {
+  const sim = readSim(buildFile)
+  if (sim.pob?.use) throw new Error('The simulator is using a pasted Path of Building build. Switch it to this build first.')
+  const draft = drafts.get(buildFile)
+  if (!text) return buildRequest(buildFile, sim, undefined, draft)
+  const slot = 'Jewel 99'
+  // one historic jewel at most: this one takes the place of any other
+  const others = Object.entries(draft?.sockets ?? sim.sockets ?? {}).filter(([id, s]) => id !== socket && !timelessOf(sim.items[s] ?? ''))
+  const sockets = { ...Object.fromEntries(others), [socket]: slot }
+  const own = { ...sim, items: { ...sim.items, [slot]: String(text).slice(0, MAX_ITEM) }, sockets }
+  return buildRequest(buildFile, own, undefined, draft && { ...draft, sockets })
+}
+/** The build's DPS and EHP with a jewel in a socket, or as it is now (no text). */
+export const tryJewel = async (buildFile: string, socket: string, text: string): Promise<Power> => power(await pob<Raw>(await withJewel(buildFile, socket, text)))
+
+interface Sets {
+  passives: number[]
+  keystones: number
+  none?: Power
+  each: Power[]
+  sets: Power[]
+}
+/** The timeless jewels of a kind that do the most for a build in one of its sockets. There are thousands of
+ *  numbers, so first each notable's worth to the build is measured, every number is scored by that, and the
+ *  best of them are worked out exactly. */
+export async function bestJewels(buildFile: string, socket: string, by: Faction, goal: Goal, who?: string): Promise<BestJewels> {
+  const kind = TIMELESS[by]
+  const node = (await treeLayout()).nodes.find((n) => n.id === socket)
+  if (!kind || !node || !known(node.h)) throw new Error('Timeless jewels are not known in that socket')
+  const now = await tryJewel(buildFile, socket, '')
+  const ids = outcomes(by)
+  const long = 5 * 60_000 // big builds take a while on a slow PC
+  const ask = async (name: string, more: object) => pob<Sets>({ ...(await withJewel(buildFile, socket, kind.text(kind.min, name))), op: 'timelessSets', ...more }, long)
+  const one = await ask(who ?? kind.who[0], { each: ids })
+  const list = (x: unknown): number[] => (Array.isArray(x) ? x : []) // an empty Lua table arrives as {}
+  const passives = list(one.passives)
+  if (!passives.length) return { now, passives: 0, list: [] }
+  const base = gain(one.none!, now, goal)
+  const worth = Object.fromEntries(ids.map((id, i) => [id, gain(one.each[i], now, goal) - base]))
+  const names = one.keystones && !who ? kind.who : [who]
+  const top = await rankNumbers(by, node.h, passives, worth, names.length > 1 ? 40 : 100, fixes())
+  const sets = top.map((n) => turned({ by, number: n }, node.h, passives, fixes()))
+  const out: BestJewel[] = []
+  for (const name of names) {
+    const r = await ask(name ?? kind.who[0], { sets })
+    top.forEach((number, i) => {
+      const each: Record<string, number> = {}
+      for (const id of Object.values(sets[i])) each[id] = (each[id] ?? 0) + 1
+      out.push({ number, who: name, each, ...r.sets[i] })
+    })
+  }
+  out.sort((a, b) => gain(b, now, goal) - gain(a, now, goal) || a.number - b.number)
+  return { now, passives: passives.length, list: out.slice(0, 12) }
+}
+
+/** Changes a jewel from the tree window, or adds one (no slot): the slot it is in. */
+export function setJewel(buildFile: string, slot: string, text: string): string {
+  const sim = readSim(buildFile)
+  let at = slot
+  for (let i = 1; !at && i < 99; i++) if (!sim.items[`Jewel ${i}`]) at = `Jewel ${i}`
+  if (!isJewelSlot(at)) throw new Error('That is not a jewel slot')
+  writeSim(buildFile, { ...sim, items: { ...sim.items, [at]: String(text) } })
+  return at
+}
+
 /** Work out the build: the pasted PoB build when it's switched on, else the .build with our gear. */
 export async function simulate(buildFile: string, mainSkill?: number): Promise<SimResult> {
   const t0 = Date.now()
   const sim = readSim(buildFile)
   if (sim.pob?.use) {
-    const r = await pob<Raw>({ op: 'loadXml', xml: sim.pob.xml, name: sim.pob.name, mainSkill: mainSkill ?? sim.mainSkill, buffs: sim.buffs ?? {} })
+    const r = await pob<Raw>({ op: 'loadXml', xml: sim.pob.xml, timeless: await timelessIn(jewelsInXml(sim.pob.xml)), name: sim.pob.name, mainSkill: mainSkill ?? sim.mainSkill, buffs: sim.buffs ?? {} })
     return { ...r, source: 'pob', mainSkill: r.mainSkill ?? 1, warnings: r.warnings ?? [], ms: Date.now() - t0 }
   }
   const draft = drafts.get(buildFile)
@@ -199,7 +289,9 @@ async function buildRequest(buildFile: string, sim: SimFile, mainSkill?: number,
   const socketed = Object.entries(sockets).filter(([, slot]) => sim.items[slot])
   const open = new Set(socketed.length ? await openSockets(sim.items, new Set(passives.keys()), sockets) : [])
   // passives picked from several (Path of the Sorceress): Path of Building knows them by number, as options
-  const options = new Map((await treeLayout().catch(() => null))?.nodes.flatMap((n): [string, number][] => (n.choice ? [[n.id, n.h]] : [])))
+  const nodes = (await treeLayout().catch(() => null))?.nodes ?? []
+  const hashes = new Map(nodes.filter(isSocket).map((n) => [n.id, n.h]))
+  const options = new Map(nodes.flatMap((n): [string, number][] => (n.choice ? [[n.id, n.h]] : [])))
   const req = {
     op: 'simulate',
     name: b.name,
@@ -215,6 +307,7 @@ async function buildRequest(buildFile: string, sim: SimFile, mainSkill?: number,
     })),
     items: Object.entries(sim.items).filter(([slot]) => !isJewelSlot(slot)).map(([slot, text]) => ({ slot, text })),
     jewels: socketed.filter(([id]) => open.has(id)).map(([id, slot]) => ({ socket: id, name: slot, text: sim.items[slot] })),
+    timeless: await timelessIn(socketed.flatMap(([id, slot]) => (hashes.has(id) ? [{ socket: hashes.get(id)!, text: sim.items[slot] }] : []))),
     mainSkill: mainSkill ?? sim.mainSkill,
     buffs: sim.buffs ?? {}
   }
