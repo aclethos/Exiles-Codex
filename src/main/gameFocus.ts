@@ -102,6 +102,9 @@ const gameWindow = (): unknown => {
   return load()?.find(test ? null : 'POEWindowClass', test ?? 'Path of Exile 2') ?? null
 }
 
+/** Is the game running, minimized or not? */
+export const gameRunning = (): boolean => (LINUX ? x11.available() && x11.gameWindow() !== 0 : Boolean(gameWindow()))
+
 /** Is the game running and not minimized? */
 export function gameOnScreen(): boolean {
   if (LINUX) {

@@ -2,13 +2,14 @@ import { DEFAULT_HOTKEY } from '../shared/binds'
 import type { BuildCategories } from '../shared/types'
 import { BrowserWindow, clipboard, ipcMain, shell } from 'electron'
 import { GameLog } from './services/gameLog'
+import { Discord } from './services/discord'
 import * as session from './services/session'
 import * as campaign from './services/campaign'
 import * as price from './services/priceCheck'
 import * as stash from './services/stashLayout'
 import { waystoneMods } from './services/waystoneMods'
 import { campaignHudOpen, dismissWhisper, hideQuick, openGuide, openStash, showPricePopup, showQuick, toggleCampaignHud, whisperCard } from './floating'
-import { giveBackFocus } from './gameFocus'
+import { gameRunning, giveBackFocus } from './gameFocus'
 import type { FilterQuickAction, QuickKind, StashOverlayPrefs } from '../shared/types'
 import * as settings from './settings'
 import { clipboardSeq, copiedByPad, copiedText, gameInFront } from './padCopy'
@@ -117,6 +118,7 @@ export function registerIpc(opts: IpcOptions): () => void {
     if (s.logPath !== oldLog) gameLog.start()
     opts.onSettings()
     applyDownloadWatch()
+    applyDiscord()
     emit('settings:changed')
     return s
   })
@@ -261,8 +263,14 @@ export function registerIpc(opts: IpcOptions): () => void {
 
 
   // ---- Game log: zone, level, whispers ----
+  const discord = new Discord(gameRunning)
+  const applyDiscord = (): void => {
+    const s = settings.getSettings()
+    discord.set({ on: s.discord, area: s.discordArea })
+  }
   const gameLog = new GameLog({
     onState: (s) => {
+      discord.onState(s)
       price.setAreaLevel(s.areaLevel)
       emit('game:state', s)
     },
@@ -276,6 +284,8 @@ export function registerIpc(opts: IpcOptions): () => void {
     }
   })
   gameLog.start()
+  applyDiscord()
+  handle('discord:status', () => discord.status())
   handle('game:state', () => gameLog.state)
   handle('game:whispers', () => [...gameLog.whispers].reverse())
   handle('game:clearWhispers', () => gameLog.clearWhispers())
@@ -426,6 +436,7 @@ export function registerIpc(opts: IpcOptions): () => void {
   return () => {
     stopHideouts()
     gameLog.stop()
+    discord.stop()
     clearInterval(clipTimer)
     stopDownloads?.()
     stopBuilds()

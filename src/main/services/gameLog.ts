@@ -58,6 +58,7 @@ export interface LogHandlers {
 }
 
 const LINE = /^(\d{4})\/(\d\d)\/(\d\d) (\d\d):(\d\d):(\d\d) \d+ \S+ \[\w+ Client \d+\] (.*)$/
+const OPENING = /^(\d{4})\/(\d\d)\/(\d\d) (\d\d):(\d\d):(\d\d) \*+ LOG FILE OPENING/ // the game starts
 const AREA = /^Generating level (\d+) area "([^"]+)" with seed (\d+)/
 const SCENE = /^\[SCENE\] Set Source \[(.+)\]$/
 const ENTERED = /^: You have entered (.+?)\.?$/
@@ -256,7 +257,11 @@ export class GameLog {
 
   private line(raw: string, live: boolean): void {
     const m = raw.match(LINE)
-    if (!m) return
+    if (!m) {
+      const o = raw.match(OPENING)
+      if (o) this.state.startedAt = new Date(+o[1], +o[2] - 1, +o[3], +o[4], +o[5], +o[6]).getTime()
+      return
+    }
     const ts = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime()
     const msg = m[7]
     let x: RegExpMatchArray | null
