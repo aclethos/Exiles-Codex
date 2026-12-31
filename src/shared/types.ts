@@ -423,6 +423,8 @@ export interface Settings {
   priceCheck: boolean // show the price popup when an item is copied with Ctrl+C in game
   wealthCapture: boolean // record copied stacks (Ctrl+C) into Wealth
   wealthQuiet: boolean // while recording, Ctrl+C records stacks without opening the price popup
+  discord: boolean // show class, level and area on your Discord profile while playing
+  discordArea: boolean // the area too
   whisperAlerts: boolean // pop up a card for trade whispers
   dangerMods: string[] // waystone mod text to warn about (case-insensitive, part of the line is enough)
   uiSounds: boolean // play the game's interface sounds on clicks and window opens
@@ -440,6 +442,9 @@ export interface Settings {
 }
 
 export type SoundSlot = 'soundOpen' | 'soundClose' | 'soundTab' | 'soundClick' | 'soundSettings'
+
+/** 'unavailable': this version has no Discord application; 'refused': Discord doesn't know it. */
+export type DiscordStatus = 'unavailable' | 'off' | 'noGame' | 'noDiscord' | 'refused' | 'shown'
 
 export type SettingsPatch = Partial<Settings>
 
@@ -588,6 +593,7 @@ export interface GameState {
   areaId?: string
   areaLevel?: number
   enteredAt?: number
+  startedAt?: number // when the game was started
   character?: string
   charClass?: string
   level?: number
@@ -800,6 +806,7 @@ export interface QuickCopy {
 }
 
 export interface PoeApi {
+  discord: { status(): Promise<Result<DiscordStatus>> }
   crashLog: { status(): Promise<Result<CrashLogStatus>>; open(): Promise<Result<void>>; report(text: string): Promise<Result<void>> }
   update: { status(): Promise<Result<UpdateStatus>>; check(): Promise<Result<UpdateStatus>>; install(): Promise<Result<UpdateStatus>> }
   gems: { data(): Promise<Result<GemData>> }

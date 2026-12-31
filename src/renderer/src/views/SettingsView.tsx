@@ -9,6 +9,7 @@ import { APP_NAME } from '../../../shared/brand'
 import { PAD_CONTROLS, padBindsOf, type PadAction } from '../../../shared/binds'
 import UpdatePanel from '../components/UpdatePanel'
 import CrashLogPanel from '../components/CrashLogPanel'
+import DiscordPanel from '../components/DiscordPanel'
 import KeybindsSection from '../components/KeybindsSection'
 
 type Msg = { kind: 'info' | 'error'; text: string } | null
@@ -131,6 +132,8 @@ export default function SettingsView() {
       <KeybindsSection saved={saved} save={saveKeys} />
 
       <SoundsSection saved={saved} save={saveNow} />
+
+      <DiscordPanel saved={saved} save={saveNow} />
 
       <CrashLogPanel />
 

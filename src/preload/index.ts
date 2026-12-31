@@ -38,6 +38,7 @@ const EVENTS: PoeEvent[] = [
 
 const api: PoeApi = {
   update: { status: call('update:status'), check: call('update:check'), install: call('update:install') } as PoeApi['update'],
+  discord: { status: call('discord:status') } as PoeApi['discord'],
   crashLog: { status: call('crashLog:status'), open: call('crashLog:open'), report: call('crashLog:report') } as PoeApi['crashLog'],
   hide: call('overlay:hide') as PoeApi['hide'],
   settings: {
