@@ -1,6 +1,6 @@
 {
   "name": "exiles-codex",
-  "version": "0.2.11",
+  "version": "0.2.12",
   "private": true,
   "description": "Exile's Codex: an all-in-one overlay for Path of Exile 2 with full Xbox controller support (builds, DPS sim, filters, economy, wealth and exchange tracking).",
   "author": "Exile's Codex",
@@ -10,6 +10,7 @@
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "start": "electron-vite preview",
+    "check:pob": "node scripts/check-pob-skills.cjs",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "dist": "electron-vite build && electron-builder --win nsis",
     "release": "electron-vite build && electron-builder --win nsis --publish always"

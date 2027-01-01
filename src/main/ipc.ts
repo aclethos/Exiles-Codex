@@ -8,6 +8,7 @@ import * as campaign from './services/campaign'
 import * as price from './services/priceCheck'
 import * as stash from './services/stashLayout'
 import { waystoneMods } from './services/waystoneMods'
+import { searchMods } from './services/searchMods'
 import { campaignHudOpen, dismissWhisper, hideQuick, openGuide, openStash, showPricePopup, showQuick, toggleCampaignHud, whisperCard } from './floating'
 import { gameRunning, giveBackFocus } from './gameFocus'
 import type { FilterQuickAction, QuickKind, StashOverlayPrefs } from '../shared/types'
@@ -295,7 +296,7 @@ export function registerIpc(opts: IpcOptions): () => void {
     emit('campaign:changed')
   })
   handle('game:copy', (t: string) => {
-    if (typeof t !== 'string' || t.length > 300) throw new Error('Text too long')
+    if (typeof t !== 'string' || t.length > 2000) throw new Error('Text too long')
     clipboard.writeText(t)
     // Straight back to the game, ready for Enter, Ctrl+V, Enter.
     giveBackFocus()
@@ -414,6 +415,7 @@ export function registerIpc(opts: IpcOptions): () => void {
   })
 
   handle('price:waystoneMods', () => waystoneMods())
+  handle('search:mods', () => searchMods())
   handle('guide:open', () => openGuide())
   handle('hud:toggle', () => toggleCampaignHud())
   handle('hud:isOpen', () => campaignHudOpen())

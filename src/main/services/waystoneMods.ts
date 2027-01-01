@@ -2,34 +2,14 @@
 // (about 10 MB, so only the short derived list is kept, refreshed weekly).
 import { readJson, writeJson } from '../store'
 import { WAYSTONE_MODS } from '../../shared/waystoneMods'
-import { USER_AGENT } from '../../shared/brand'
+import { pattern } from '../../shared/searchText'
+import { rawMods } from './rawMods'
 
-const UA = USER_AGENT
-const URL = 'https://repoe-fork.github.io/poe2/mods.min.json'
 const FILE = 'gamedata-waystonemods.json'
 const MAX_AGE = 7 * 24 * 3600 * 1000
 
-interface RawMod {
-  domain?: string
-  generation_type?: string
-  text?: string
-  spawn_weights?: { tag: string; weight: number }[]
-}
-
-// "[Rarity|Rare] Monsters have (5-9)% ..." -> "Rare Monsters have #% ..."
-const pattern = (l: string) =>
-  l
-    .replace(/\[[^\]|]*\|([^\]]*)\]/g, '$1')
-    .replace(/\[([^\]]*)\]/g, '$1')
-    .replace(/\(-?[\d.]+--?[\d.]+\)/g, '#')
-    .replace(/[+-]?\d+(?:\.\d+)?/g, '#')
-    .replace(/[+-]#/g, '#')
-    .trim()
-
 async function download(): Promise<string[]> {
-  const res = await fetch(URL, { headers: { 'User-Agent': UA } })
-  if (!res.ok) throw new Error(`HTTP ${res.status}`)
-  const mods = (await res.json()) as Record<string, RawMod>
+  const mods = await rawMods()
   const count = new Map<string, number>()
   let total = 0
   for (const m of Object.values(mods)) {

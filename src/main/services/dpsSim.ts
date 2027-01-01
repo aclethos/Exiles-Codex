@@ -50,7 +50,7 @@ function clean(d: Partial<SimFile>): SimFile {
     items
   }
   if (typeof d.className === 'string' && d.className) out.className = d.className.slice(0, 40)
-  if (d.mainSkill !== undefined && d.mainSkill !== null) out.mainSkill = num(d.mainSkill, 1, 99, 1)
+  if (d.mainSkill !== undefined && d.mainSkill !== null) out.mainSkill = num(d.mainSkill, 1, 999999, 1)
   const buffs = Object.entries(d.buffs ?? {}).filter(([k, v]) => k.length <= 80 && typeof v === 'boolean').slice(0, 60)
   if (buffs.length) out.buffs = Object.fromEntries(buffs)
   const attrs = Object.entries(d.attributes ?? {}).filter(([k, v]) => k.length <= 80 && typeof v === 'string' && v.length <= 40).slice(0, 400)

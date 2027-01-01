@@ -144,6 +144,7 @@ const api: PoeApi = {
     test: call('price:test'),
     waystoneMods: call('price:waystoneMods')
   } as PoeApi['price'],
+  search: { mods: call('search:mods') } as PoeApi['search'],
   quick: { start: call('quick:start'), state: call('quick:state'), done: call('quick:done'), cancel: call('quick:cancel'), split: call('quick:split') } as PoeApi['quick'],
   guide: { open: call('guide:open') } as PoeApi['guide'],
   hud: { toggle: call('hud:toggle'), isOpen: call('hud:isOpen') } as PoeApi['hud'],

@@ -3,6 +3,7 @@
 import type { LabelStyle } from './filterModel'
 import type { Keys, PadBinds } from './binds'
 import type { BestJewels, Faction, Goal, Power, TimelessFixes } from './timeless'
+import type { SavedSearch, SearchData } from './searchText'
 export type Result<T> = { ok: true; data: T } | { ok: false; error: string }
 
 // ---- .build files (BuildPlanner folder). Format observed from Mobalytics exports. ----
@@ -154,8 +155,12 @@ export interface GemInfo {
   excluded?: string[]
   added?: string[]
   family?: string // tiers of one support share a family (Brutality I / II / Pure Brutality)
-  /** Support tier 1–5 (the uncut support gem level that makes it); absent for lineage and the like. */
+  /** The uncut gem level that makes it: supports 1–5, skills 1–14; absent when no uncut gem does. */
   tier?: number
+  /** Skills no uncut gem makes: granted by unique items only, or by an ascendancy. */
+  from?: 'unique' | 'ascendancy'
+  /** Nothing in the current game gives it: known, so old builds still show it, but not offered. */
+  gone?: boolean
   lineage?: boolean
 }
 
@@ -198,7 +203,7 @@ export interface SimFile {
   className?: string // only needed when the build has no ascendancy
   gemLevel: number // skill gems
   gemQuality: number
-  mainSkill?: number // PoB socket group index; empty = the strongest
+  mainSkill?: number // which skill and part, numbered by skillEntries in headless.lua; empty = the strongest
   buffs?: Record<string, boolean> // buff skills the player ticked or unticked, by name; the rest keep their default
   items: Record<string, string> // PoB slot name -> item text as the game copies it (Ctrl+C)
   /** What each attribute passive grants, by .build passive id. The game's own file has no place for it. */
@@ -427,6 +432,7 @@ export interface Settings {
   discordArea: boolean // the area too
   whisperAlerts: boolean // pop up a card for trade whispers
   dangerMods: string[] // waystone mod text to warn about (case-insensitive, part of the line is enough)
+  searches: SavedSearch[] // Search Builder: the searches saved on the Play tab
   uiSounds: boolean // play the game's interface sounds on clicks and window opens
   soundOpen: string // sound ids from assets/game/sounds; '' = none
   soundClose: string
@@ -955,6 +961,10 @@ export interface PoeApi {
     test(text: string): Promise<Result<void>>
     /** Waystone drawback mods (patterns with #) for the warning-list picker. */
     waystoneMods(): Promise<Result<string[]>>
+  }
+  search: {
+    /** The mods the Search Builder lists, per kind of item. */
+    mods(): Promise<Result<SearchData>>
   }
   quick: {
     /** Hide the panel and send copied items to this build. */

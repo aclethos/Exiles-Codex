@@ -34,6 +34,7 @@ function defaults(): StoredSettings {
     whisperAlerts: true,
     // Waystone mods that are rough on most builds; players edit this list on the Play tab.
     dangerMods: [...DEFAULT_DANGER],
+    searches: [],
     uiSounds: true,
     soundOpen: 'open-panel', // the game's UI_PanelOpenF
     soundClose: 'click-default-e', // the game's X uses UI_DefaultClickE

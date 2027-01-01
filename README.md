@@ -24,6 +24,8 @@ The Windows version lives on the `main` branch and the Linux version on `linux`.
 2. Push both, then on GitHub: *Actions → Release → Run workflow*. It builds the installer from `main` and the AppImage from `linux` and puts them on one draft release (`.github/workflows/release.yml`).
 3. Look the draft over under Releases and press *Publish*.
 
+After updating Path of Building (`vendor/pob-poe2`), run `npm run check:pob`. It equips every unique that grants a skill and fails when the simulator no longer lets you pick each of its skills and parts. Fix that in `vendor/pob-companion/headless.lua` before releasing; the Linux build runs the check too.
+
 By hand: `npm run dist` on Windows and `npm run dist:linux` on Linux, then attach everything both leave in `dist/` (the `.exe`, its `.blockmap`, `latest.yml`, the `.AppImage` and `latest-linux.yml`) to one release tagged `v<version>`.
 
 Installed copies are offered the new release when they start, and can also find it under Settings → Updates.
@@ -101,6 +103,7 @@ Every overwrite or delete first copies the old file to `%APPDATA%\exiles-codex\b
 | Trade whisper cards (buttons copy /invite, /tradewith and replies to paste) | Working |
 | Session tracker (maps, time in maps, stash change per hour) | Working |
 | Hideouts (Play tab): paste a link from pathofhideouts.com or hideoutshowcase.com, drop a `.hideout` file, or download one in the browser; the layout goes into the game's folder, ready for the game's own Import | One file per link you paste, fetched as `exiles-codex`. Shows the hideout a layout needs and its decorations |
+| Search Builder (Play tab): pick mods to want or avoid on waystones, tablets, vendor gear and relics, and copy a short text for the game's search box; searches can be saved | English game text only. Mod lists come from RePoE, refreshed weekly (`src/shared/searchMods.json` is the offline copy). Idea from [poe2.re](https://poe2.re); no code or data of theirs is used |
 | Campaign bonus checklist per character (Acts 1-6, 1.0) | Working, ticks are manual; the current zone is highlighted |
 
 ## poe.ninja API (confirmed 2026-12-19)

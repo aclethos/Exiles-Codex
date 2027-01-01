@@ -80,6 +80,9 @@ async function latestVersion(): Promise<string> {
   }
 }
 
+/** Lowercased names of the skills passives grant, ascendancy choices included; filled when the tree is read. */
+export const treeSkills = new Set<string>()
+
 let layout: Promise<TreeLayout> | null = null
 let loadedAt = 0
 
@@ -97,6 +100,7 @@ export function treeLayout(): Promise<TreeLayout> {
 async function build(): Promise<TreeLayout> {
   const version = await latestVersion()
   const t = await cached<PobTree>(`gamedata-pob-tree-${version}.json`, `https://raw.githubusercontent.com/${REPO}/dev/src/TreeData/${version}/tree.json`)
+  for (const m of JSON.stringify(t.nodes).matchAll(/"Grants Skill: ([^"\\]+)/g)) treeSkills.add(m[1].trim().toLowerCase())
   const { orbitRadii, orbitAnglesByOrbit } = t.constants
 
   // Ascendancy display name -> internal id ("Deadeye" -> "Ranger1").

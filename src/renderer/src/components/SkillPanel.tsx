@@ -47,11 +47,12 @@ export default function SkillPanel({ skills, gems, edit, onChange, spirit }: { s
   /** What fits the socket that's open: skills for the skill socket, else supports this skill can take. */
   const options = (m: Menu): GemInfo[] => {
     if (!gems) return []
-    if (m.socket < 0 || m.row >= skills.length) return gems.skills
+    const offered = gems.skills.filter((g) => !g.gone)
+    if (m.socket < 0 || m.row >= skills.length) return offered
     const s = skills[m.row]
     const skill = info(s.id)
     const others = (s.support_skills ?? []).filter((_, k) => k !== m.socket).map((x) => info(x.id)).filter((x): x is GemInfo => Boolean(x))
-    const pool = [...gems.supports, ...(isMeta(skill) ? gems.skills.filter((g) => g.id !== s.id) : [])]
+    const pool = [...gems.supports, ...(isMeta(skill) ? offered.filter((g) => g.id !== s.id) : [])]
     return pool.filter((g) => !supportProblem(g, skill, others))
   }
   const pick = (m: Menu, g: GemInfo) => {
@@ -176,11 +177,14 @@ function LevelEdit({ value, onChange }: { value?: LevelInterval; onChange: (v: L
   )
 }
 
-type Tier = 'all' | 1 | 2 | 3 | 4 | 5 | 'lineage' | 'other'
-const TIERS: Tier[] = [1, 2, 3, 4, 5, 'lineage', 'other']
-const TIER_LABEL: Record<string, string> = { 1: 'I', 2: 'II', 3: 'III', 4: 'IV', 5: 'V', lineage: 'Lineage', other: 'Other' }
-const TIER_TITLE: Record<string, string> = { 1: 'Tier I', 2: 'Tier II', 3: 'Tier III', 4: 'Tier IV', 5: 'Tier V', lineage: 'Lineage supports', other: 'Other' }
-const tierOf = (g: GemInfo): Tier => (g.tier ? (g.tier as Tier) : g.lineage ? 'lineage' : 'other')
+// Tiers go by the uncut gem that makes them (supports I–V, skills I–XIV); what no uncut gem makes comes after.
+type Tier = 'all' | number | 'lineage' | 'unique' | 'ascendancy' | 'other'
+const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI', 'XVII', 'XVIII', 'XIX', 'XX']
+const LAST: Tier[] = ['lineage', 'ascendancy', 'unique', 'other']
+const LAST_LABEL: Record<string, string> = { lineage: 'Lineage', unique: 'Uniques', ascendancy: 'Ascendancy', other: 'Other' }
+const rank = (t: Tier) => (typeof t === 'number' ? t : 100 + LAST.indexOf(t))
+const tierLabel = (t: Tier) => (typeof t === 'number' ? ROMAN[t] ?? String(t) : LAST_LABEL[t])
+const tierTitle = (t: Tier) => (typeof t === 'number' ? `Tier ${tierLabel(t)}` : t === 'lineage' ? 'Lineage supports' : LAST_LABEL[t])
 
 /** A searchable list of gems under a socket: type to filter, arrows + Enter, Esc closes. */
 function GemMenu({
@@ -208,14 +212,16 @@ function GemMenu({
   const box = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLUListElement>(null)
   const supports = options.some((o) => o.kind === 'support')
-  const tiers = useMemo(() => TIERS.filter((t) => options.some((o) => tierOf(o) === t)), [options])
-  // Supports come grouped by tier (I–V, then lineage and the rest); a search keeps that order.
+  // A meta gem's sockets also take skills; among supports those stay under Other, not in the supports' tiers.
+  const tierOf = (g: GemInfo): Tier => (supports && g.kind !== 'support' ? 'other' : g.tier ?? (g.lineage ? 'lineage' : g.from ?? 'other'))
+  const tiers = useMemo(() => [...new Set(options.map(tierOf))].sort((a, b) => rank(a) - rank(b)), [options])
+  // Gems come grouped by tier; a search keeps that order.
   const shown = useMemo(() => {
     const s = q.trim().toLowerCase()
     let xs = tier === 'all' ? options : options.filter((o) => tierOf(o) === tier)
     if (s) xs = [...xs.filter((o) => o.name.toLowerCase().startsWith(s)), ...xs.filter((o) => !o.name.toLowerCase().startsWith(s) && o.name.toLowerCase().includes(s))]
-    return supports ? [...xs].sort((a, b) => TIERS.indexOf(tierOf(a)) - TIERS.indexOf(tierOf(b))) : xs
-  }, [q, options, tier, supports])
+    return [...xs].sort((a, b) => rank(tierOf(a)) - rank(tierOf(b)))
+  }, [q, options, tier])
   useEffect(() => setHi(0), [q, tier])
   useEffect(() => {
     list.current?.querySelector(`[data-i="${hi}"]`)?.scrollIntoView({ block: 'nearest' })
@@ -243,17 +249,17 @@ function GemMenu({
           else if (e.key === 'Escape') onClose()
         }}
       />
-      {supports && tiers.length > 1 && (
-        <div className="sk-tiers">
-          <button className={`sk-tier${tier === 'all' ? ' on' : ''}`} onClick={() => setTier('all')}>
-            All
-          </button>
-          {tiers.map((t) => (
-            <button key={t} className={`sk-tier${tier === t ? ' on' : ''}`} title={TIER_TITLE[t]} onClick={() => setTier(tier === t ? 'all' : t)}>
-              {TIER_LABEL[t]}
-            </button>
-          ))}
-        </div>
+      {tiers.length > 1 && (
+        // All and the numbers, then the named groups; each row fills the width evenly
+        [['all' as Tier, ...tiers.filter((t) => typeof t === 'number')], tiers.filter((t) => typeof t !== 'number')].map((row, i) => (
+          <div key={i} className="sk-tiers">
+            {row.map((t) => (
+              <button key={t} className={`sk-tier${tier === t ? ' on' : ''}`} title={t === 'all' ? undefined : tierTitle(t)} onClick={() => setTier(tier === t ? 'all' : t)}>
+                {t === 'all' ? 'All' : tierLabel(t)}
+              </button>
+            ))}
+          </div>
+        ))
       )}
       {removeLabel && (
         <button className="btn tiny danger sk-menu-remove" onClick={onRemove}>
@@ -265,7 +271,7 @@ function GemMenu({
         {!loading && !shown.length && <li className="muted">{options.length ? 'Nothing matches' : 'No other supports fit this skill'}</li>}
         {shown.map((g, i) => {
           const ic = gemIcon(g.id)
-          const head = supports && (i === 0 || tierOf(shown[i - 1]) !== tierOf(g)) ? TIER_TITLE[tierOf(g)] : null
+          const head = i === 0 || tierOf(shown[i - 1]) !== tierOf(g) ? tierTitle(tierOf(g)) : null
           return [
             head && (
               <li key={'h' + i} className="sk-menu-head">
