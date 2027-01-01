@@ -1,9 +1,11 @@
 // Skill and support gem list for the build editor, from RePoE (repoe-fork.github.io/poe2).
 // skills.min.json is ~19 MB, so only the small derived list is kept on disk (refreshed daily;
 // the last copy is used offline).
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { join } from 'node:path'
 import { dataPath, writeJson } from '../store'
-import { treeLayout } from './treeLayout'
+import { vendorDir } from '../pob/engine'
+import { treeLayout, treeSkills } from './treeLayout'
 import type { GemData, GemInfo } from '../../shared/types'
 import { USER_AGENT } from '../../shared/brand'
 
@@ -11,8 +13,8 @@ const UA = USER_AGENT
 const BASE = 'https://repoe-fork.github.io/poe2'
 const FILE = 'gamedata-gems.json'
 const MAX_AGE = 24 * 3600 * 1000
-/** Bumped when the saved list gains fields, so an older copy is fetched again. 2: support tiers. */
-const FORMAT = 2
+/** Bumped when the saved list gains fields, so an older copy is fetched again. 2: support tiers. 3: skill tiers and origin. 4: skills not in the game. */
+const FORMAT = 4
 
 interface RawGem {
   base_item?: { display_name?: string }
@@ -37,8 +39,56 @@ export async function getJson<T>(path: string): Promise<T> {
 
 const HIDDEN = /^\[(DNT|UNUSED)|^(Removed Skill|Coming Soon|UNUSED)$|\bDNT\b/i
 
+// Checked by hand against the 1.0 data (2026-12-31), for skills no uncut gem makes. The names on the items differ
+// ("Load Graven Stakes"), or the skill comes with a choice or a changed item rather than a "Grants Skill" line.
+const UNIQUE = new Set('GravenStakes CrossbowRequiem SummonSpiritOfNgamahu KineticOverload Stormhunt SoulCrystal BlueflameBracersChargedflame GelidPalm SmashToSmithereens'.split(' '))
+const ASCENDANCY = new Set('TriggeredAbyssalApparition MaligarosPerfection'.split(' '))
+// Still in the game's files, but nothing in 1.0 gives them: no uncut gem, item, modifier, rune or passive. One that
+// gets an uncut gem again shows by itself.
+const GONE = new Set(
+  `PlayerDefault1HAxe PlayerDefault2HAxe PlayerDefaultAxeAxe PlayerDefaultClaw PlayerDefaultClawClaw PlayerDefaultFlail
+  CastOnDeath CastOnFreeze CastOnIgnite CastOnShock CastOnMeleeKill CastOnMeleeStun CastWhenDamageTaken CastWhenStunned CastWhileChannelling CastCurseOnBlock
+  Conductivity Flammability Hypothermia ElementalSiphon DarkTempest Hydra PlaytestAttack PlaytestSlam PlaytestSpell PrimalAvatar SpinningInferno
+  SummonMercenaryCompanion DeadRinger DetonateMinion SulphiteGrenade SkeletalWarrior ShieldThrowParryDash Redirection Reflection SiegeOfTime EternalManaTempest`.split(/\s+/)
+)
+
+/** Lowercased names of the skills some of Path of Building's data files say items grant. */
+function grantedBy(dir: string, keep: (entry: string) => boolean = () => true): Set<string> {
+  const out = new Set<string>()
+  for (const f of readdirSync(join(vendorDir(), 'pob-poe2', 'Data', dir), { recursive: true, encoding: 'utf8' })) {
+    if (!f.endsWith('.lua')) continue
+    const text = readFileSync(join(vendorDir(), 'pob-poe2', 'Data', dir, f), 'utf8')
+    for (const entry of text.split(/^(?=itemBases\[)/m)) {
+      if (!keep(entry)) continue
+      for (const m of entry.matchAll(/Grants Skill: (?:Level \S+ )?([^\r\n"\\]+)/g)) out.add(m[1].trim().toLowerCase())
+    }
+  }
+  return out
+}
+
+/** Tells whether a skill no uncut gem makes comes from unique items (and no ordinary ones) or an ascendancy. */
+async function origins(): Promise<(id: string, name: string) => GemInfo['from']> {
+  let unique = new Set<string>()
+  let ordinary = new Set<string>()
+  try {
+    unique = grantedBy('Uniques')
+    ordinary = grantedBy('Bases', (e) => !/hidden = true/.test(e)) // hidden bases are for uniques only
+  } catch {
+    // without the files those skills are listed under Other
+  }
+  await treeLayout().catch(() => null)
+  return (id, name) => {
+    const n = name.toLowerCase()
+    const key = id.split('/').pop()!.replace('SkillGem', '')
+    if (/Ascendan/.test(id) || ASCENDANCY.has(key)) return 'ascendancy'
+    if (/Unique/.test(id) || UNIQUE.has(key) || (unique.has(n) && !ordinary.has(n))) return 'unique'
+    return treeSkills.has(n) ? 'ascendancy' : undefined
+  }
+}
+
 async function download(): Promise<Omit<GemData, 'ascendancies'>> {
   const [gems, skills] = await Promise.all([getJson<Record<string, RawGem>>('skill_gems.min.json'), getJson<Record<string, RawSkill>>('skills.min.json')])
+  const from = await origins()
   const active: GemInfo[] = []
   const support: GemInfo[] = []
   for (const [id, g] of Object.entries(gems)) {
@@ -68,7 +118,12 @@ async function download(): Promise<Omit<GemData, 'ascendancies'>> {
     } else {
       const types = [...new Set(granted.flatMap((x) => [...(x.active_skill?.types ?? []), ...(x.active_skill?.minion_types ?? [])]))]
       if (!types.length) continue // placeholder gems with no real skill
-      active.push({ id, name, color, kind: g.gem_type === 'spirit' ? 'spirit' : 'active', types })
+      const info: GemInfo = { id, name, color, kind: g.gem_type === 'spirit' ? 'spirit' : 'active', types }
+      const origin = g.crafting_level ? undefined : from(id, name)
+      if (g.crafting_level) info.tier = g.crafting_level
+      if (origin) info.from = origin
+      else if (!g.crafting_level && GONE.has(id.split('/').pop()!.replace('SkillGem', ''))) info.gone = true
+      active.push(info)
     }
   }
   const byName = (a: GemInfo, b: GemInfo) => a.name.localeCompare(b.name)

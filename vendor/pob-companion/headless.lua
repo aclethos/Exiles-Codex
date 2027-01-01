@@ -361,7 +361,10 @@ function handlers.simulate(req)
   end)
   if not ok then warn("Passive tree: " .. tostring(err)) end
   build.treeTab:SetActiveSpec(build.treeTab.activeSpec)
-  for id, itemId in pairs(socketed) do itemsTab.sockets[id]:SetSelItemId(itemId) end
+  -- SetActiveSpec emptied the sockets. All of them back before the tree is rebuilt: with only some in, a tree that
+  -- starts at Split Personality falls off
+  for id, itemId in pairs(socketed) do spec.jewels[id], itemsTab.sockets[id].selItemId = itemId, itemId end
+  if next(socketed) then spec:BuildClusterJewelGraphs() end
 
   -- skills: .build gem ids are PoB's gem ids
   local skillsTab = build.skillsTab
@@ -618,6 +621,54 @@ local function buffSkills(groups)
   return list
 end
 
+-- "StoneWardActivePlayer" as words, for skills Path of Building gives no name of their own
+local function idWords(id)
+  return (id:gsub("Player$", ""):gsub("(%l)(%u)", "%1 %2"))
+end
+
+-- What the skill list offers: every skill of every group, and every part (Path of Building's stat sets) of each.
+-- index = group + 100 x which skill (0 when the group has one) + 10000 x which part (0 for the first), so a choice
+-- saved before parts were listed still means the same. Second result: the index a bare group number stands for.
+-- After an update of Path of Building, run npm run check:pob (scripts/check-pob-skills.cjs): it tests all this on every unique.
+function skillEntries(groups)
+  local entries, own, picked = {}, {}, {}
+  for i, g in ipairs(groups) do
+    picked[i] = g.mainActiveSkill
+    local list = g.displaySkillList or {}
+    local main = math.max(1, math.min(#list, tonumber(g.mainActiveSkill) or 1))
+    local named, count = nil, {}
+    for _, s in ipairs(list) do
+      local name = s.activeEffect.grantedEffect.name or ""
+      count[name] = (count[name] or 0) + 1
+      if name ~= "" then named = named or name end
+    end
+    if #list == 0 or i >= 100 then entries[#entries + 1] = { index = i, group = i } end
+    for n, s in ipairs(i < 100 and list or {}) do
+      local ge, src = s.activeEffect.grantedEffect, s.activeEffect.srcInstance
+      local label = ge.name or ""
+      if label == "" or count[label] > 1 then
+        local words = idWords(ge.id or "")
+        local base = label ~= "" and label or named
+        label = (not base or words:find(base, 1, true)) and words or (base .. " (" .. words .. ")")
+      end
+      local sets = src and ge.id and ge.statSets or {}
+      local was = src and type(src.statSet) == "table" and src.statSet[ge.id] or nil
+      for k = 1, math.max(1, #sets) do
+        local e = { index = i + (#list > 1 and 100 * n or 0) + 10000 * (k - 1), group = i, part = n, label = #list > 1 and label or nil }
+        if #sets > 1 then
+          e.set, e.src, e.id, e.wasSet = k, src, ge.id, was
+          local part = sets[k].label
+          if not part or part == "" then part = "part " .. k end
+          e.label = part == ge.name and label or (label .. ": " .. part)
+        end
+        entries[#entries + 1] = e
+        if n == main and k == (tonumber(was) or 1) then own[i] = e.index end
+      end
+    end
+  end
+  return entries, own, picked
+end
+
 -- Work out every skill's damage, then settle on the asked-for main skill (or the strongest).
 -- wanted = { [buff skill's name] = true/false }: the player's ticks. A buff they never touched counts
 -- when Path of Building would count it: not switched off, and not waiting for charges.
@@ -660,18 +711,36 @@ function handlers.scan(want, wanted)
     if changed then build.configTab:BuildModList() end
   end
 
-  local per, why, best, bestDps = {}, {}, 1, -1
-  for i = 1, #groups do
-    build.mainSocketGroup = i
-    apply(i)
-    local dps = recalc()
-    per[i] = dps
-    local ms = build.calcsTab.mainEnv and build.calcsTab.mainEnv.player.mainSkill
-    why[i] = ms and ms.disableReason or nil
-    if dps > bestDps then best, bestDps = i, dps end
+  -- One gem can grant several skills (Soaring Midnight: also Embrace the Fall), and a skill can have several parts
+  -- (Agnar: slam, crystal, swing). Each is worked out and listed on its own, see skillEntries.
+  local entries, own, picked = skillEntries(groups)
+  local function choose(e)
+    build.mainSocketGroup = e.group
+    if e.part then groups[e.group].mainActiveSkill = e.part end
+    if e.set then
+      e.src.statSet = e.src.statSet or {}
+      e.src.statSet[e.id] = e.set
+    end
   end
-  local main = (want and want >= 1 and want <= #groups) and want or best
-  build.mainSocketGroup = main
+  local function restore() -- as the build had them
+    for i, g in ipairs(groups) do g.mainActiveSkill = picked[i] end
+    for _, e in ipairs(entries) do if e.set and e.src.statSet then e.src.statSet[e.id] = e.wasSet end end
+  end
+  want = own[want] or want -- a bare group number: the skill picked inside that group
+  local chosen, best, bestDps = nil, nil, -1
+  for _, e in ipairs(entries) do
+    choose(e)
+    apply(e.group)
+    e.dps = recalc()
+    local ms = build.calcsTab.mainEnv and build.calcsTab.mainEnv.player.mainSkill
+    e.problem = ms and ms.disableReason or nil
+    if e.dps > bestDps then best, bestDps = e, e.dps end
+    if e.index == want then chosen = e end
+    restore()
+  end
+  chosen = chosen or best or { index = 1, group = 1 }
+  choose(chosen)
+  local main = chosen.group
 
   -- offer the buffs that change this skill's damage: compare it with each one on and off
   local offer = {}
@@ -697,7 +766,12 @@ function handlers.scan(want, wanted)
   apply(main)
   recalc()
   local res = handlers.stats()
-  for i, sk in ipairs(res.skills) do sk.dps = per[i]; sk.problem = why[i]; sk.enabled = wasOn[i] end
+  local skills = {}
+  for _, e in ipairs(entries) do
+    local sk = res.skills[e.group]
+    skills[#skills + 1] = { index = e.index, label = e.label or sk.label, active = sk.active, dps = e.dps, problem = e.problem, enabled = wasOn[e.group] }
+  end
+  res.skills, res.mainSkill = skills, chosen.index
   res.buffs = offer
   return res
 end

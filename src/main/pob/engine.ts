@@ -23,7 +23,7 @@ function armIdle(): void {
 let nextId = 1
 const waiting = new Map<number, { ok: (v: unknown) => void; fail: (e: Error) => void; timer: NodeJS.Timeout }>()
 
-function vendorDir(): string {
+export function vendorDir(): string {
   return join(app.getAppPath(), 'vendor')
 }
 

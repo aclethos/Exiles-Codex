@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { ago, money, useLoad } from '../lib'
 import { Empty, Notice, Section, StatRow } from '../components/Ui'
 import { HideoutsSection } from './Hideouts'
+import { SearchSection } from './SearchBuilder'
 import { CAMPAIGN, actOfArea, zoneMatches } from '../../../shared/campaign'
 import { replies } from '../float/whisperReplies'
 import { DEFAULT_DANGER, WAYSTONE_MODS, modGroup } from '../../../shared/waystoneMods'
@@ -63,6 +64,7 @@ export default function PlayView() {
         {settings.data && <LogPath s={settings.data} found={g?.logPath ?? null} onSaved={() => game.reload()} />}
       </Section>
       <SessionSection />
+      <SearchSection />
       <ToolsSection />
       <WhispersSection />
       <HideoutsSection />
