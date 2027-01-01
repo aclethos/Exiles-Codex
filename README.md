@@ -151,11 +151,3 @@ Open a build in the Builds tab and press **Passive tree**. It opens in its own r
 
 `$env:POE_COMPANION_TAB='Economy'; $env:POE_COMPANION_SNAPSHOT='C:\path\shot.png'; npm start` renders the overlay on that tab, saves a screenshot, and quits.
 
-## Look
-
-The overlay is dressed in Path of Exile 2's own menu art and fonts, taken from the game
-install for personal use: `src/renderer/src/assets/game` (header band, panel frame, tabs,
-title bars, buttons, item tooltip headers, scrollbar, checkboxes) and
-`src/renderer/src/assets/fonts` (Fontin SmallCaps, Fontin, Quikhand). They were read from the game's
-`Bundles2` files and decoded from the 4K textures, then halved to 1080p size. The extraction
-tools and working files are kept outside the project, in `F:\poe2-assets`.
